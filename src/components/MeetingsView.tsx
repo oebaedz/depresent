@@ -520,14 +520,16 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => handleSetActive(m)}
-                        className="text-xs font-semibold text-teal-800 dark:text-teal-300 hover:text-teal-600 flex items-center gap-1"
+                        className="text-xs font-semibold text-teal-800 dark:text-teal-300 hover:text-teal-600 flex items-center gap-1 cursor-pointer"
                       >
                         <CheckCircle className="w-3.5 h-3.5" />
                         <span>Aktifkan</span>
                       </button>
                       <button
                         onClick={() => setCompletingTargetMeeting(m)}
-                        className="text-[11px] font-medium text-slate-500 dark:text-teal-300/70 hover:text-slate-800 dark:hover:text-teal-100 underline"
+                        disabled={m.status === 'upcoming'}
+                        title={m.status === 'upcoming' ? 'Rapat belum dimulai (Upcoming)' : 'Selesaikan rapat'}
+                        className="text-[11px] font-medium text-slate-500 dark:text-teal-300/70 hover:text-slate-800 dark:hover:text-teal-100 underline disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                       >
                         Selesaikan
                       </button>
@@ -539,12 +541,19 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
                   {/* Lock / Unlock Toggle Button */}
                   <button
                     onClick={() => handleToggleLock(m)}
-                    className={`p-1.5 rounded transition-colors ${
+                    disabled={m.status === 'upcoming' && !m.is_locked}
+                    className={`p-1.5 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
                       m.is_locked
                         ? 'text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/60'
                         : 'text-slate-400 hover:text-slate-700 dark:hover:text-teal-200 hover:bg-slate-100 dark:hover:bg-[#0b383d]'
                     }`}
-                    title={m.is_locked ? 'Buka Kunci Rapat' : 'Kunci Rapat (Lindungi Integritas Pengesahan)'}
+                    title={
+                      m.status === 'upcoming' && !m.is_locked
+                        ? 'Kunci tidak aktif selama rapat berstatus Upcoming'
+                        : m.is_locked
+                        ? 'Buka Kunci Rapat'
+                        : 'Kunci Rapat (Lindungi Integritas Pengesahan)'
+                    }
                   >
                     {m.is_locked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                   </button>

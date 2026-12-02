@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import QRCode from 'qrcode';
-import { Maximize2, Minimize2, Tv, Users, CheckCircle2, Clock, Calendar, MapPin, User, ExternalLink, Smartphone, Copy, Check, RotateCw, ShieldCheck, Lock } from 'lucide-react';
+import { Maximize2, Minimize2, Tv, Users, CheckCircle2, Clock, Calendar, MapPin, User, ExternalLink, Smartphone, Copy, Check, RotateCw, ShieldCheck, Lock, ArrowUpDown } from 'lucide-react';
 import { Attendance, Meeting, Teacher, SchoolProfile } from '../types';
 import { recordAttendance } from '../lib/storage';
 import { sound } from '../lib/audio';
@@ -32,9 +32,14 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [selectedTeacherForSelfCheckin, setSelectedTeacherForSelfCheckin] = useState<string>('');
   const [selfCheckinSuccess, setSelfCheckinSuccess] = useState<string | null>(null);
+  const [sortOldestFirst, setSortOldestFirst] = useState<boolean>(false);
 
   // Dynamic Rolling QR Timer (15 seconds)
   const [secondsRemaining, setSecondsRemaining] = useState(ROTATION_INTERVAL_SECONDS);
+
+  const isUpcoming = meeting?.status === 'upcoming';
+  const isLocked = Boolean(meeting?.is_locked);
+  const isCheckinDisabled = Boolean(!meeting || isUpcoming || isLocked);
 
   // Live Clock
   useEffect(() => {
@@ -75,7 +80,11 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
   };
 
   useEffect(() => {
-    if (!meeting) return;
+    if (!meeting || meeting.status === 'upcoming' || meeting.is_locked) {
+      setQrDataUrl('');
+      setCheckinUrl('');
+      return;
+    }
 
     // Initial QR
     generateRollingQr(meeting);
@@ -112,9 +121,30 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
   };
 
   // Map attendances to teachers
-  const meetingAttendances = attendances
-    .filter((a) => a.meeting_id === meeting?.id)
-    .sort((a, b) => new Date(b.check_in_time).getTime() - new Date(a.check_in_time).getTime());
+  const rawMeetingAttendances = attendances.filter((a) => a.meeting_id === meeting?.id);
+
+  // Urutan nomor kehadiran kronologis (yang hadir pertama = nomor 1, dst.)
+  const chronologicalPresent = [...rawMeetingAttendances]
+    .filter((a) => a.status === 'hadir' || a.status === 'terlambat')
+    .sort((a, b) => {
+      const diff = new Date(a.check_in_time).getTime() - new Date(b.check_in_time).getTime();
+      if (diff !== 0) return diff;
+      return (a.created_at || a.id).localeCompare(b.created_at || b.id);
+    });
+
+  const arrivalOrderMap = new Map<string, number>();
+  chronologicalPresent.forEach((a, i) => {
+    arrivalOrderMap.set(a.id, i + 1);
+  });
+
+  const latestAttendanceId = [...rawMeetingAttendances].sort(
+    (a, b) => new Date(b.check_in_time).getTime() - new Date(a.check_in_time).getTime()
+  )[0]?.id;
+
+  const meetingAttendances = [...rawMeetingAttendances].sort((a, b) => {
+    const diff = new Date(a.check_in_time).getTime() - new Date(b.check_in_time).getTime();
+    return sortOldestFirst ? diff : -diff;
+  });
 
   // Filter relevant teachers if custom attendees are selected
   const relevantTeachers =
@@ -123,8 +153,8 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
       : teachers;
 
   // Separate actual present (hadir / terlambat) from permission/sick (izin / sakit)
-  const presentAttendances = meetingAttendances.filter((a) => a.status === 'hadir' || a.status === 'terlambat');
-  const izinSakitAttendances = meetingAttendances.filter((a) => a.status === 'izin' || a.status === 'sakit');
+  const presentAttendances = rawMeetingAttendances.filter((a) => a.status === 'hadir' || a.status === 'terlambat');
+  const izinSakitAttendances = rawMeetingAttendances.filter((a) => a.status === 'izin' || a.status === 'sakit');
   const presentTeacherIds = new Set(presentAttendances.map((a) => a.teacher_id));
   const totalTeachers = relevantTeachers.length;
   const presentCount = presentAttendances.length;
@@ -134,7 +164,7 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
   // Direct checkin fallback from projector view
   const handleDirectSelfCheckin = async (teacherId: string) => {
     if (!meeting || !teacherId) return;
-    if (meeting.is_locked) {
+    if (meeting.status === 'upcoming' || meeting.is_locked) {
       sound.playWarning();
       return;
     }
@@ -179,10 +209,16 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
       }`}>
         <div className="space-y-2">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+            <span className={`w-2.5 h-2.5 rounded-full ${isUpcoming ? 'bg-amber-400' : 'bg-emerald-400 animate-pulse'}`} />
             <span className="text-xs font-bold tracking-wider text-teal-200">
               <span className="uppercase">{schoolProfile.school_name || 'SMP MUHAMMADIYAH 1 KUDUS'}</span> · <span className="font-extrabold normal-case text-white">dePresent</span> MODE PROYEKTOR
             </span>
+            {isUpcoming && (
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 flex items-center gap-1 shadow-xs ml-1">
+                <Clock className="w-3 h-3" />
+                <span>Belum Dimulai (Upcoming)</span>
+              </span>
+            )}
             {meeting.is_locked && (
               <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 flex items-center gap-1 shadow-xs ml-1">
                 <Lock className="w-3 h-3" />
@@ -241,17 +277,37 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
             <div className="flex items-center justify-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-[#042024] px-2.5 py-1 rounded-md flex items-center gap-1.5 border border-teal-200/60 dark:border-[#0f4950]">
                 <ShieldCheck className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                <span>{meeting.is_locked ? 'Status Rapat Terkunci' : 'QR Dinamis (Berganti Tiap 15s)'}</span>
+                <span>
+                  {isUpcoming
+                    ? 'Rapat Belum Dimulai'
+                    : meeting.is_locked
+                    ? 'Status Rapat Terkunci'
+                    : 'QR Dinamis (Berganti Tiap 15s)'}
+                </span>
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-teal-200/70">
-              {meeting.is_locked ? 'Presensi mandiri telah ditutup resmi.' : 'Arahkan kamera HP Anda langsung ke proyektor di ruangan ini.'}
+              {isUpcoming
+                ? 'Presensi mandiri & QR layar belum aktif karena agenda berstatus Upcoming.'
+                : meeting.is_locked
+                ? 'Presensi mandiri telah ditutup resmi.'
+                : 'Arahkan kamera HP Anda langsung ke proyektor di ruangan ini.'}
             </p>
           </div>
 
           {/* QR Code Container with 15-Second Countdown Ring */}
           <div className="relative p-4 bg-white rounded-2xl shadow-md border-2 border-teal-800/20 dark:border-teal-500/30 flex items-center justify-center">
-            {meeting.is_locked ? (
+            {isUpcoming ? (
+              <div className="w-60 h-60 flex flex-col items-center justify-center p-4 bg-amber-50 border border-amber-300 rounded-xl text-center space-y-2">
+                <Clock className="w-12 h-12 text-amber-600 mx-auto" />
+                <span className="text-xs font-bold text-amber-950 uppercase tracking-wide">
+                  Rapat Belum Dimulai
+                </span>
+                <p className="text-[11px] text-amber-900 leading-relaxed font-medium">
+                  Agenda ini masih berstatus Upcoming. Aktifkan agenda di menu Agenda Rapat untuk menampilkan QR presensi.
+                </p>
+              </div>
+            ) : meeting.is_locked ? (
               <div className="w-60 h-60 flex flex-col items-center justify-center p-4 bg-amber-50 border border-amber-300 rounded-xl text-center space-y-2">
                 <Lock className="w-12 h-12 text-amber-600 mx-auto" />
                 <span className="text-xs font-bold text-amber-950 uppercase tracking-wide">
@@ -275,33 +331,36 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
           </div>
 
           {/* 15-Second Progress Bar & Countdown Indicator */}
-          <div className="w-full max-w-[280px] space-y-1">
-            <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-teal-300">
-              <span className="flex items-center gap-1 text-teal-600 dark:text-teal-300 font-semibold">
-                <RotateCw className="w-3 h-3 animate-spin" />
-                <span>Rotasi Kode</span>
-              </span>
-              <span className="font-bold text-slate-800 dark:text-white tabular-nums">
-                {secondsRemaining} detik
-              </span>
+          {!isCheckinDisabled && (
+            <div className="w-full max-w-[280px] space-y-1">
+              <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-teal-300">
+                <span className="flex items-center gap-1 text-teal-600 dark:text-teal-300 font-semibold">
+                  <RotateCw className="w-3 h-3 animate-spin" />
+                  <span>Rotasi Kode</span>
+                </span>
+                <span className="font-bold text-slate-800 dark:text-white tabular-nums">
+                  {secondsRemaining} detik
+                </span>
+              </div>
+              <div className="w-full bg-slate-200 dark:bg-[#042024] h-2 rounded-full overflow-hidden">
+                <div
+                  className="bg-teal-600 dark:bg-teal-400 h-full rounded-full transition-all duration-1000 ease-linear"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+              <p className="text-[10px] text-slate-400 dark:text-teal-300/60 pt-0.5">
+                Kode QR berganti secara berkala untuk menjaga kebaruan sesi presensi.
+              </p>
             </div>
-            <div className="w-full bg-slate-200 dark:bg-[#042024] h-2 rounded-full overflow-hidden">
-              <div
-                className="bg-teal-600 dark:bg-teal-400 h-full rounded-full transition-all duration-1000 ease-linear"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-            <p className="text-[10px] text-slate-400 dark:text-teal-300/60 pt-0.5">
-              Kode QR berganti secara berkala untuk menjaga kebaruan sesi presensi.
-            </p>
-          </div>
+          )}
 
           {/* Direct Link & Copy Helper */}
           <div className="w-full flex items-center justify-center gap-2 text-xs pt-1">
             {onOpenMobileCheckin ? (
               <button
                 onClick={() => onOpenMobileCheckin(meeting.id)}
-                className="px-3 py-1.5 bg-teal-50 dark:bg-[#042024] hover:bg-teal-100 dark:hover:bg-[#0b383d] text-teal-800 dark:text-teal-200 border border-teal-200/60 dark:border-[#0f4950] rounded-lg font-medium transition-colors flex items-center gap-1.5"
+                disabled={isCheckinDisabled}
+                className="px-3 py-1.5 bg-teal-50 dark:bg-[#042024] hover:bg-teal-100 dark:hover:bg-[#0b383d] disabled:opacity-50 disabled:cursor-not-allowed text-teal-800 dark:text-teal-200 border border-teal-200/60 dark:border-[#0f4950] rounded-lg font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 <Smartphone className="w-3.5 h-3.5 text-teal-600 dark:text-teal-300" />
                 <span>Buka Form HP</span>
@@ -310,7 +369,8 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
 
             <button
               onClick={handleCopyLink}
-              className="px-3 py-1.5 bg-slate-100 dark:bg-[#042024] hover:bg-slate-200 dark:hover:bg-[#0b383d] text-slate-700 dark:text-teal-200 border border-slate-200 dark:border-[#0f4950] rounded-lg font-medium transition-colors flex items-center gap-1.5"
+              disabled={isCheckinDisabled || !checkinUrl}
+              className="px-3 py-1.5 bg-slate-100 dark:bg-[#042024] hover:bg-slate-200 dark:hover:bg-[#0b383d] disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 dark:text-teal-200 border border-slate-200 dark:border-[#0f4950] rounded-lg font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               {copiedUrl ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copiedUrl ? 'Tersalin!' : 'Salin Tautan'}</span>
@@ -346,7 +406,7 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
           {/* Interactive Check-in Helper */}
           <div className={`w-full p-3 rounded-xl border text-left space-y-2 ${
             isFullscreen ? 'bg-[#042024] border-[#0f4950]' : 'bg-slate-50 dark:bg-[#042024] border-slate-200 dark:border-[#0f4950]'
-          }`}>
+          } ${isCheckinDisabled ? 'opacity-60' : ''}`}>
             <span className="text-[11px] font-semibold text-slate-700 dark:text-teal-100 block">
               Bantuan Presensi di Layar (Jika Kamera HP Terkendala):
             </span>
@@ -354,7 +414,8 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
               <select
                 value={selectedTeacherForSelfCheckin}
                 onChange={(e) => setSelectedTeacherForSelfCheckin(e.target.value)}
-                className="text-xs border border-slate-300 dark:border-[#0f4950] rounded px-2 py-1.5 flex-1 bg-white dark:bg-[#072b2f] text-slate-900 dark:text-white truncate"
+                disabled={isCheckinDisabled}
+                className="text-xs border border-slate-300 dark:border-[#0f4950] rounded px-2 py-1.5 flex-1 bg-white dark:bg-[#072b2f] text-slate-900 dark:text-white truncate disabled:cursor-not-allowed"
               >
                 <option value="" className="text-slate-500 dark:text-teal-300/80">-- Pilih Nama Guru --</option>
                 {unpresentTeachers.map((t) => (
@@ -365,8 +426,8 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
               </select>
               <button
                 onClick={() => handleDirectSelfCheckin(selectedTeacherForSelfCheckin)}
-                disabled={!selectedTeacherForSelfCheckin}
-                className="px-3 py-1.5 bg-teal-800 hover:bg-teal-700 text-white rounded text-xs font-semibold disabled:opacity-50 transition-colors shrink-0 cursor-pointer"
+                disabled={isCheckinDisabled || !selectedTeacherForSelfCheckin}
+                className="px-3 py-1.5 bg-teal-800 hover:bg-teal-700 text-white rounded text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0 cursor-pointer"
               >
                 Catat Hadir
               </button>
@@ -388,7 +449,16 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
                 Daftar Hadir Real-Time (Live Feed)
               </h3>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setSortOldestFirst((prev) => !prev)}
+                className="text-[11px] font-semibold px-2 py-1 rounded-md border border-slate-200 dark:border-[#0f4950] bg-slate-50 dark:bg-[#042024] text-slate-700 dark:text-teal-200 hover:bg-slate-100 dark:hover:bg-[#0b383d] flex items-center gap-1 cursor-pointer transition-colors"
+                title="Ubah urutan tampilan daftar (Terbaru di atas atau Urutan #1 di atas)"
+              >
+                <ArrowUpDown className="w-3 h-3" />
+                <span>{sortOldestFirst ? 'Urutan: #1 Atas' : 'Urutan: Terbaru Atas'}</span>
+              </button>
               <span className="text-xs font-mono font-bold text-teal-900 dark:text-teal-100 bg-teal-100/90 dark:bg-[#042024] px-2.5 py-1 rounded-md border border-teal-300/80 dark:border-[#0f4950]">
                 {presentCount} Guru Telah Hadir
               </span>
@@ -405,11 +475,17 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
             {meetingAttendances.length === 0 ? (
               <div className="text-center py-16 text-slate-400 dark:text-teal-300/60 space-y-2">
                 <Clock className="w-8 h-8 mx-auto text-slate-300 dark:text-teal-600/50 stroke-1 animate-pulse" />
-                <p className="text-xs">Menunggu presensi guru pertama...</p>
-                <p className="text-[11px] text-slate-400 dark:text-teal-300/50">Nama guru akan langsung muncul di sini begitu QR dipindai.</p>
+                <p className="text-xs">
+                  {isUpcoming ? 'Rapat belum dimulai...' : 'Menunggu presensi guru pertama...'}
+                </p>
+                <p className="text-[11px] text-slate-400 dark:text-teal-300/50">
+                  {isUpcoming
+                    ? 'Daftar hadir akan tampil saat rapat dimulai dan guru mulai memindai QR.'
+                    : 'Nama guru akan langsung muncul di sini begitu QR dipindai.'}
+                </p>
               </div>
             ) : (
-              meetingAttendances.map((att, idx) => {
+              meetingAttendances.map((att) => {
                 const teacher = teachers.find((t) => t.id === att.teacher_id);
                 if (!teacher) return null;
                 const timeStr = new Date(att.check_in_time).toLocaleTimeString('id-ID', {
@@ -417,12 +493,14 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
                   minute: '2-digit',
                   second: '2-digit',
                 });
+                const arrivalNum = arrivalOrderMap.get(att.id);
+                const isLatest = att.id === latestAttendanceId;
 
                 return (
                   <div
                     key={att.id}
                     className={`flex items-center justify-between p-3 rounded-xl border transition-all ${
-                      idx === 0
+                      isLatest
                         ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 shadow-xs'
                         : isFullscreen
                         ? 'border-[#0f4950] bg-[#042024]/80'
@@ -430,15 +508,19 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0 pr-3">
-                      <div className="w-8 h-8 rounded-lg bg-teal-800 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                        {idx + 1}
+                      <div className={`w-8 h-8 rounded-lg font-bold text-xs flex items-center justify-center shrink-0 tabular-nums ${
+                        arrivalNum
+                          ? 'bg-teal-800 text-white'
+                          : 'bg-slate-200 dark:bg-[#0b383d] text-slate-600 dark:text-teal-300'
+                      }`}>
+                        {arrivalNum ?? '-'}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <p className={`font-bold text-xs truncate ${isFullscreen ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
                             {teacher.name}
                           </p>
-                          {idx === 0 && (
+                          {isLatest && (
                             <span className="text-[9px] bg-emerald-600 text-white font-bold px-1.5 py-0.2 rounded uppercase shrink-0">
                               Baru Saja
                             </span>

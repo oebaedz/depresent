@@ -27,7 +27,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigateToReports,
   onNavigateToScanner,
 }) => {
-  const activeMeeting = meetings.find((m) => m.status === 'active') || meetings[0];
+  const activeMeeting =
+    meetings.find((m) => m.status === 'active') ||
+    meetings.find((m) => m.status !== 'upcoming') ||
+    meetings[0];
   const [selectedMeetingId, setSelectedMeetingId] = useState<string>(activeMeeting?.id || '');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | AttendanceStatus | 'belum'>('all');
@@ -80,6 +83,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [schoolProfile, selectedGroupId]);
 
   const currentMeeting = meetings.find((m) => m.id === selectedMeetingId) || activeMeeting;
+  const isUpcoming = currentMeeting?.status === 'upcoming';
+  const isLocked = Boolean(currentMeeting?.is_locked);
+  const isAttendanceDisabled = Boolean(!currentMeeting || isUpcoming || isLocked);
 
   // Filter attendances for current meeting
   const meetingAttendances = currentMeeting
@@ -144,7 +150,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   const handleOpenGroupRecapModal = () => {
-    if (!currentMeeting) return;
+    if (!currentMeeting || isUpcoming) return;
     const wahaConfig = getWahaConfig();
     setRecapTemplateDraft(wahaConfig.message_template_recap || DEFAULT_WAHA_CONFIG.message_template_recap);
     setRecapDraftMessage(buildRenderedGroupRecap(wahaConfig.message_template_recap));
@@ -204,7 +210,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // WAHA: Kirim Reminder ke Guru yang Belum Hadir
   const handleSendReminderBlast = async () => {
-    if (!currentMeeting) return;
+    if (!currentMeeting || isUpcoming) return;
     const wahaConfig = getWahaConfig();
     const unpresentTeachers = relevantTeachers.filter((t) => !attendanceMap.has(t.id) && t.phone_wa);
 
@@ -243,7 +249,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // Quick inline status change (Hadir, Izin, Sakit, Reset)
   const handleQuickStatusChange = async (teacher: Teacher, status: AttendanceStatus | 'reset') => {
-    if (!currentMeeting) return;
+    if (!currentMeeting || isAttendanceDisabled) return;
 
     if (status === 'reset') {
       const existing = attendanceMap.get(teacher.id);
@@ -297,6 +303,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </select>
         </div>
       </div>
+
+      {/* Warning Banner when Meeting is Upcoming */}
+      {isUpcoming && (
+        <div className="p-2.5 sm:p-3 bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 rounded-xl text-[11px] sm:text-xs font-medium flex items-center gap-2 shadow-xs">
+          <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+          <span>
+            <strong>Rapat Belum Dimulai (Upcoming):</strong> Fitur pencatatan presensi, pengingat belum hadir, dan rekap kehadiran dinonaktifkan sampai rapat dimulai / diaktifkan di menu Agenda Rapat.
+          </span>
+        </div>
+      )}
 
       {/* KPI 6-Strip Card (Compact 3x2 on mobile) */}
       <div className="grid grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
@@ -392,8 +408,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="grid grid-cols-4 sm:flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             onClick={handleSendReminderBlast}
-            disabled={wahaActionLoading !== null || belumCount === 0}
-            className="px-2 sm:px-3 py-1.5 bg-white dark:bg-[#0b383d] text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700/60 hover:bg-emerald-100 dark:hover:bg-[#0f4950] rounded-lg text-[10px] sm:text-xs font-medium transition-colors flex items-center justify-center gap-1 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            disabled={wahaActionLoading !== null || belumCount === 0 || isUpcoming}
+            title={isUpcoming ? 'Fitur belum aktif (rapat berstatus Upcoming)' : 'Kirim pengingat presensi via WhatsApp'}
+            className="px-2 sm:px-3 py-1.5 bg-white dark:bg-[#0b383d] text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700/60 hover:bg-emerald-100 dark:hover:bg-[#0f4950] rounded-lg text-[10px] sm:text-xs font-medium transition-colors flex items-center justify-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
           >
             <Send className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>{wahaActionLoading === 'reminder' ? 'Kirim...' : `Ingatkan (${belumCount})`}</span>
@@ -401,8 +418,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <button
             onClick={handleOpenGroupRecapModal}
-            disabled={wahaActionLoading !== null || !currentMeeting}
-            className="px-2 sm:px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg text-[10px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 shadow-xs disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            disabled={wahaActionLoading !== null || !currentMeeting || isUpcoming}
+            title={isUpcoming ? 'Fitur belum aktif (rapat berstatus Upcoming)' : 'Kirim rekapitulasi kehadiran ke grup WA'}
+            className="px-2 sm:px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg text-[10px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
           >
             <MessageSquare className="w-3 h-3 shrink-0" />
             <span>{wahaActionLoading === 'recap' ? 'Kirim...' : 'Rekap Grup'}</span>
@@ -410,8 +428,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <button
             onClick={() => setIsAbsentModalOpen(true)}
-            className="px-2 sm:px-3 py-1.5 bg-rose-700 hover:bg-rose-600 text-white rounded-lg text-[10px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 shadow-xs whitespace-nowrap cursor-pointer"
-            title="Ekspor infografis gambar & kirim daftar pegawai tidak hadir ke grup WA"
+            disabled={!currentMeeting || isUpcoming}
+            className="px-2 sm:px-3 py-1.5 bg-rose-700 hover:bg-rose-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-[10px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 shadow-xs whitespace-nowrap cursor-pointer"
+            title={isUpcoming ? 'Fitur belum aktif (rapat berstatus Upcoming)' : 'Ekspor infografis gambar & kirim daftar pegawai tidak hadir ke grup WA'}
           >
             <Share2 className="w-3 h-3 shrink-0" />
             <span>Tidak Hadir</span>
@@ -512,7 +531,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             <button
               onClick={onNavigateToScanner}
-              className="px-2.5 sm:px-3 py-1.5 bg-teal-700 hover:bg-teal-600 dark:bg-teal-600 dark:hover:bg-teal-500 text-white rounded-lg text-[11px] sm:text-xs font-medium transition-colors shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
+              disabled={isUpcoming}
+              title={isUpcoming ? 'Scan belum aktif karena rapat berstatus Upcoming' : 'Buka Pemindai QR Panitia'}
+              className="px-2.5 sm:px-3 py-1.5 bg-teal-700 hover:bg-teal-600 dark:bg-teal-600 dark:hover:bg-teal-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-[11px] sm:text-xs font-medium transition-colors shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
             >
               Scan
             </button>
@@ -661,30 +682,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <div className="inline-flex items-center gap-1">
                           <button
                             onClick={() => handleQuickStatusChange(teacher, 'hadir')}
-                            title="Tandai Hadir"
-                            className="px-2 py-1 text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 rounded border border-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer"
+                            disabled={isAttendanceDisabled}
+                            title={isUpcoming ? 'Rapat belum dimulai (Upcoming)' : isLocked ? 'Rapat terkunci' : 'Tandai Hadir'}
+                            className="px-2 py-1 text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 disabled:opacity-40 disabled:cursor-not-allowed rounded border border-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer"
                           >
                             Hadir
                           </button>
                           <button
                             onClick={() => handleQuickStatusChange(teacher, 'izin')}
-                            title="Tandai Izin"
-                            className="px-2 py-1 text-[10px] font-semibold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/60 rounded border border-teal-200 dark:border-teal-800 transition-colors cursor-pointer"
+                            disabled={isAttendanceDisabled}
+                            title={isUpcoming ? 'Rapat belum dimulai (Upcoming)' : isLocked ? 'Rapat terkunci' : 'Tandai Izin'}
+                            className="px-2 py-1 text-[10px] font-semibold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/60 disabled:opacity-40 disabled:cursor-not-allowed rounded border border-teal-200 dark:border-teal-800 transition-colors cursor-pointer"
                           >
                             Izin
                           </button>
                           <button
                             onClick={() => handleQuickStatusChange(teacher, 'sakit')}
-                            title="Tandai Sakit"
-                            className="px-2 py-1 text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 rounded border border-amber-200 dark:border-amber-800 transition-colors cursor-pointer"
+                            disabled={isAttendanceDisabled}
+                            title={isUpcoming ? 'Rapat belum dimulai (Upcoming)' : isLocked ? 'Rapat terkunci' : 'Tandai Sakit'}
+                            className="px-2 py-1 text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 disabled:opacity-40 disabled:cursor-not-allowed rounded border border-amber-200 dark:border-amber-800 transition-colors cursor-pointer"
                           >
                             Sakit
                           </button>
                           {isPresent && (
                             <button
                               onClick={() => handleQuickStatusChange(teacher, 'reset')}
-                              title="Batalkan / Reset Presensi"
-                              className="px-1.5 py-1 text-[10px] text-slate-400 hover:text-red-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                              disabled={isAttendanceDisabled}
+                              title={isUpcoming ? 'Rapat belum dimulai (Upcoming)' : isLocked ? 'Rapat terkunci' : 'Batalkan / Reset Presensi'}
+                              className="px-1.5 py-1 text-[10px] text-slate-400 hover:text-red-600 dark:hover:text-rose-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                             >
                               &times;
                             </button>
@@ -800,27 +825,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <span className="text-[10px] text-slate-400 dark:text-teal-400/70 mr-auto">Ubah:</span>
                     <button
                       onClick={() => handleQuickStatusChange(teacher, 'hadir')}
-                      className="px-2 py-1 text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 rounded border border-emerald-200 dark:border-emerald-800 cursor-pointer"
+                      disabled={isAttendanceDisabled}
+                      className="px-2 py-1 text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 disabled:opacity-40 disabled:cursor-not-allowed rounded border border-emerald-200 dark:border-emerald-800 cursor-pointer"
                     >
                       Hadir
                     </button>
                     <button
                       onClick={() => handleQuickStatusChange(teacher, 'izin')}
-                      className="px-2 py-1 text-[10px] font-semibold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 rounded border border-teal-200 dark:border-teal-800 cursor-pointer"
+                      disabled={isAttendanceDisabled}
+                      className="px-2 py-1 text-[10px] font-semibold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 disabled:opacity-40 disabled:cursor-not-allowed rounded border border-teal-200 dark:border-teal-800 cursor-pointer"
                     >
                       Izin
                     </button>
                     <button
                       onClick={() => handleQuickStatusChange(teacher, 'sakit')}
-                      className="px-2 py-1 text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 rounded border border-amber-200 dark:border-amber-800 cursor-pointer"
+                      disabled={isAttendanceDisabled}
+                      className="px-2 py-1 text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 disabled:opacity-40 disabled:cursor-not-allowed rounded border border-amber-200 dark:border-amber-800 cursor-pointer"
                     >
                       Sakit
                     </button>
                     {isPresent && (
                       <button
                         onClick={() => handleQuickStatusChange(teacher, 'reset')}
+                        disabled={isAttendanceDisabled}
                         title="Reset Presensi"
-                        className="px-2 py-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded border border-rose-200 dark:border-rose-800 cursor-pointer"
+                        className="px-2 py-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-40 disabled:cursor-not-allowed rounded border border-rose-200 dark:border-rose-800 cursor-pointer"
                       >
                         Batal
                       </button>

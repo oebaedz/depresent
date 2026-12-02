@@ -178,8 +178,11 @@ export default function App() {
   // Selected meeting for projector or scanner
   const [selectedMeetingId, setSelectedMeetingId] = useState<string>(() => {
     const initialMeetings = getCachedMeetings();
-    const active = initialMeetings.find((m) => m.status === 'active') || initialMeetings[0];
-    return active?.id || '';
+    const preferred =
+      initialMeetings.find((m) => m.status === 'active') ||
+      initialMeetings.find((m) => m.status !== 'upcoming') ||
+      initialMeetings[0];
+    return preferred?.id || '';
   });
 
   // Fast Mobile Meeting Resolver
@@ -251,8 +254,11 @@ export default function App() {
       }
 
       if (meetingData.length > 0 && !selectedMeetingId) {
-        const active = meetingData.find((m) => m.status === 'active') || meetingData[0];
-        setSelectedMeetingId(active.id);
+        const preferred =
+          meetingData.find((m) => m.status === 'active') ||
+          meetingData.find((m) => m.status !== 'upcoming') ||
+          meetingData[0];
+        setSelectedMeetingId(preferred.id);
       }
     } catch (err) {
       console.error('Error syncing dePresent data:', err);
@@ -430,7 +436,11 @@ export default function App() {
     schoolProfile,
   ]);
 
-  const currentMeeting = meetings.find((m) => m.id === selectedMeetingId) || meetings[0];
+  const currentMeeting =
+    meetings.find((m) => m.id === selectedMeetingId) ||
+    meetings.find((m) => m.status === 'active') ||
+    meetings.find((m) => m.status !== 'upcoming') ||
+    meetings[0];
   const targetCheckinMeeting = mobileMeeting || meetings.find((m) => m.id === mobileCheckinMeetingId);
 
   // -------------------------------------------------------------------------

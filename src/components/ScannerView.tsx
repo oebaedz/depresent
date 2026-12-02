@@ -13,9 +13,12 @@ interface ScannerViewProps {
 }
 
 export const ScannerView: React.FC<ScannerViewProps> = ({ meetings, teachers, onAttendanceRecorded }) => {
-  // Find current active meeting
+  // Find current active meeting (prefer active, fallback to non-upcoming)
   const activeMeetings = meetings.filter((m) => m.status === 'active');
-  const defaultMeeting = activeMeetings.length > 0 ? activeMeetings[0] : meetings[0];
+  const defaultMeeting =
+    activeMeetings.length > 0
+      ? activeMeetings[0]
+      : meetings.find((m) => m.status !== 'upcoming') || meetings[0];
   const [selectedMeetingId, setSelectedMeetingId] = useState<string>(defaultMeeting?.id || '');
 
   const [isScanning, setIsScanning] = useState(false);
@@ -39,6 +42,9 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ meetings, teachers, on
   const lastScannedTimeRef = useRef<{ [ptkId: string]: number }>({});
 
   const selectedMeeting = meetings.find((m) => m.id === selectedMeetingId) || defaultMeeting;
+  const isUpcoming = selectedMeeting?.status === 'upcoming';
+  const isLocked = Boolean(selectedMeeting?.is_locked);
+  const isScannerDisabled = Boolean(!selectedMeeting || isUpcoming || isLocked);
 
   // Enumerate cameras
   useEffect(() => {
@@ -72,9 +78,24 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ meetings, teachers, on
     setIsScanning(false);
   };
 
+  useEffect(() => {
+    if (isScanning && isScannerDisabled) {
+      stopScanner();
+    }
+  }, [isScanning, isScannerDisabled]);
+
   const processAttendance = useCallback(async (teacher: Teacher, method: 'card_scan' | 'manual') => {
     if (!selectedMeeting) return;
     setIsRecording(true);
+
+    // Verify if meeting hasn't started yet (upcoming)
+    if (selectedMeeting.status === 'upcoming') {
+      sound.playWarning();
+      setCameraError(`Agenda rapat "${selectedMeeting.title}" masih berstatus Belum Dimulai (Upcoming). Presensi belum dibuka.`);
+      setTimeout(() => setCameraError(null), 5000);
+      setIsRecording(false);
+      return;
+    }
 
     // Verify if meeting is locked
     if (selectedMeeting.is_locked) {
@@ -214,6 +235,14 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ meetings, teachers, on
   }, [teachers, processAttendance]);
 
   const startScanner = async () => {
+    if (isScannerDisabled) {
+      setCameraError(
+        isUpcoming
+          ? 'Agenda rapat masih berstatus Belum Dimulai (Upcoming). Aktifkan agenda rapat terlebih dahulu.'
+          : 'Agenda rapat terkunci. Pemindaian presensi ditutup.'
+      );
+      return;
+    }
     setCameraError(null);
     try {
       if (!html5QrCodeRef.current) {
@@ -297,6 +326,19 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ meetings, teachers, on
         </div>
       </div>
 
+      {/* Warning / Status Banner for Upcoming Meeting */}
+      {isUpcoming && (
+        <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-xs font-semibold flex items-center gap-2.5 shadow-xs">
+          <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+          <div>
+            <span className="font-bold block">Rapat Belum Dimulai (Status: Upcoming)</span>
+            <span className="text-[11px] font-normal text-amber-800 dark:text-amber-300/90 block mt-0.5">
+              Kamera pemindai dan input presensi manual dinonaktifkan sampai rapat dimulai / diaktifkan pada menu Agenda Rapat.
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Warning / Status Banner for Locked Meeting */}
       {selectedMeeting?.is_locked && (
         <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-xs font-semibold flex items-center gap-2.5 shadow-xs">
@@ -347,21 +389,36 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ meetings, teachers, on
 
             {!isScanning && (
               <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-slate-900/90 text-white space-y-3 z-10">
-                <div className="w-14 h-14 rounded-full bg-teal-900/40 border border-teal-500/40 flex items-center justify-center text-teal-400">
-                  <Camera className="w-7 h-7" />
+                <div className={`w-14 h-14 rounded-full flex items-center justify-center border ${
+                  isScannerDisabled
+                    ? 'bg-amber-900/40 border-amber-500/40 text-amber-400'
+                    : 'bg-teal-900/40 border-teal-500/40 text-teal-400'
+                }`}>
+                  {isUpcoming ? <Clock className="w-7 h-7" /> : isLocked ? <Lock className="w-7 h-7" /> : <Camera className="w-7 h-7" />}
                 </div>
                 <div>
-                  <p className="text-sm font-semibold">Kamera Belum Aktif</p>
+                  <p className="text-sm font-semibold">
+                    {isUpcoming
+                      ? 'Rapat Belum Dimulai (Upcoming)'
+                      : isLocked
+                      ? 'Agenda Rapat Terkunci'
+                      : 'Kamera Belum Aktif'}
+                  </p>
                   <p className="text-xs text-slate-400 mt-1 max-w-xs">
-                    Klik tombol di bawah untuk mengaktifkan kamera laptop atau webcam panitia.
+                    {isUpcoming
+                      ? 'Fitur scan presensi dinonaktifkan hingga rapat diaktifkan di menu Agenda Rapat.'
+                      : isLocked
+                      ? 'Presensi untuk agenda ini telah ditutup.'
+                      : 'Klik tombol di bawah untuk mengaktifkan kamera laptop atau webcam panitia.'}
                   </p>
                 </div>
                 <button
                   onClick={startScanner}
-                  className="px-5 py-2.5 bg-teal-700 hover:bg-teal-600 text-white text-xs font-semibold rounded-lg transition-colors shadow-md flex items-center gap-2"
+                  disabled={isScannerDisabled}
+                  className="px-5 py-2.5 bg-teal-700 hover:bg-teal-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg transition-colors shadow-md flex items-center gap-2 cursor-pointer"
                 >
                   <Zap className="w-4 h-4 text-amber-300" />
-                  <span>Aktifkan Kamera Pemindai</span>
+                  <span>{isUpcoming ? 'Kamera Dinonaktifkan (Upcoming)' : 'Aktifkan Kamera Pemindai'}</span>
                 </button>
               </div>
             )}
@@ -491,14 +548,21 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ meetings, teachers, on
             <div className="relative">
               <input
                 type="text"
+                disabled={isScannerDisabled}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari Nama Guru atau Kelompok / Jabatan..."
-                className="w-full px-3 py-2 text-xs border border-slate-300 dark:border-[#0f4950] bg-white dark:bg-[#031e21] text-slate-800 dark:text-white rounded-lg focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                placeholder={
+                  isUpcoming
+                    ? 'Dinonaktifkan — rapat belum dimulai (Upcoming)...'
+                    : isLocked
+                    ? 'Dinonaktifkan — rapat telah terkunci...'
+                    : 'Cari Nama Guru atau Kelompok / Jabatan...'
+                }
+                className="w-full px-3 py-2 text-xs border border-slate-300 dark:border-[#0f4950] bg-white dark:bg-[#031e21] text-slate-800 dark:text-white rounded-lg focus:outline-hidden focus:ring-2 focus:ring-teal-600 disabled:opacity-50 disabled:cursor-not-allowed"
               />
             </div>
 
-            {searchQuery && (
+            {searchQuery && !isScannerDisabled && (
               <div className="max-h-48 overflow-y-auto space-y-1.5 border border-slate-200 dark:border-[#0f4950] rounded-lg p-2 bg-slate-50 dark:bg-[#031e21]">
                 {filteredTeachers.length === 0 ? (
                   <p className="text-center py-2 text-xs text-slate-400 dark:text-teal-400/60">Tidak ada guru yang cocok.</p>
@@ -520,8 +584,8 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ meetings, teachers, on
                       </div>
                       <button
                         onClick={() => processAttendance(t, 'manual')}
-                        disabled={isRecording}
-                        className="px-2.5 py-1 bg-teal-800 hover:bg-teal-700 text-white rounded text-[11px] font-medium shrink-0 transition-colors shadow-xs cursor-pointer"
+                        disabled={isRecording || isScannerDisabled}
+                        className="px-2.5 py-1 bg-teal-800 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded text-[11px] font-medium shrink-0 transition-colors shadow-xs cursor-pointer"
                       >
                         Presensi Hadir
                       </button>

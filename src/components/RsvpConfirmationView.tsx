@@ -115,11 +115,16 @@ export const RsvpConfirmationView: React.FC<RsvpConfirmationViewProps> = ({
     year: 'numeric',
   });
 
-  // Normalize phone for Ka TU WhatsApp contact
-  const cleanKaTuPhone = (schoolProfile.phone || '08123456789').replace(/[^\d+]/g, '');
-  const waKaTuTarget = cleanKaTuPhone.startsWith('0') ? '62' + cleanKaTuPhone.substring(1) : cleanKaTuPhone.replace(/^\+/, '');
-  const waKaTuMessage = encodeURIComponent(
-    `Assalamu'alaikum Ka TU ${schoolProfile.school_name}, saya ${currentTeacher.name} ingin konfirmasi terkait undangan rapat "${currentMeeting.title}".`
+  // Normalize phone for Staf Administrasi WhatsApp contact
+  const adminPhoneRaw = (schoolProfile.admin_staff_phone || schoolProfile.phone || '').trim();
+  const cleanAdminPhone = adminPhoneRaw.replace(/[^\d+]/g, '');
+  const waAdminTarget = cleanAdminPhone.startsWith('0')
+    ? '62' + cleanAdminPhone.substring(1)
+    : cleanAdminPhone.startsWith('8')
+    ? '62' + cleanAdminPhone
+    : cleanAdminPhone.replace(/^\+/, '');
+  const waAdminMessage = encodeURIComponent(
+    `Assalamu'alaikum Staf Administrasi ${schoolProfile.school_name}, saya ${currentTeacher.name} ingin konfirmasi terkait undangan rapat "${currentMeeting.title}".`
   );
 
   return (
@@ -410,23 +415,26 @@ export const RsvpConfirmationView: React.FC<RsvpConfirmationViewProps> = ({
           </form>
         )}
 
-        {/* Direct WhatsApp Ka TU Contact Card (WhatsApp Emerald Theme) */}
+        {/* Direct WhatsApp Staf Administrasi Contact Card (WhatsApp Emerald Theme) */}
         <section aria-labelledby="contact-heading" className="bg-[#072b2f]/90 border border-emerald-500/30 rounded-2xl p-4 flex items-center justify-between gap-3 text-left shadow-md">
           <div className="min-w-0">
             <span id="contact-heading" className="text-[10px] uppercase font-bold text-emerald-400 block tracking-wider">
-              Kontak Ka TU Sekolah
+              Kontak Staf Administrasi
             </span>
             <p className="text-xs text-white font-semibold">Perlu izin langsung atau konfirmasi khusus?</p>
-            <p className="text-[11px] text-slate-300">{schoolProfile.phone || 'Tata Usaha SMP'}</p>
+            <p className="text-[11px] text-slate-300 truncate">
+              {schoolProfile.admin_staff_name ? `${schoolProfile.admin_staff_name} • ` : ''}
+              {adminPhoneRaw || 'Staf Administrasi Sekolah'}
+            </p>
           </div>
           <a
-            href={`https://wa.me/${waKaTuTarget}?text=${waKaTuMessage}`}
+            href={waAdminTarget ? `https://wa.me/${waAdminTarget}?text=${waAdminMessage}` : `https://wa.me/?text=${waAdminMessage}`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 transition-colors shadow-md shadow-emerald-950/40"
           >
             <MessageSquare className="w-3.5 h-3.5" />
-            <span>WA Ka TU</span>
+            <span>WA Staf Admin</span>
           </a>
         </section>
 

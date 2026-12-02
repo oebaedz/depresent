@@ -239,10 +239,13 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
   }, [docSignatures, currentSigner]);
 
   const isStepLocked = Boolean(previousSigner && previousSigner.status !== 'signed');
+  const isUpcomingAttendanceReport = Boolean(
+    docParam === 'attendance_report' && currentMeeting?.status === 'upcoming'
+  );
 
   // Handle signature execution
   const handleApprove = async () => {
-    if (!currentMeeting || !currentSigner) return;
+    if (!currentMeeting || !currentSigner || isUpcomingAttendanceReport) return;
     setIsSubmitting(true);
     setFeedback(null);
 
@@ -776,11 +779,20 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
                   </span>
                 </div>
 
+                {isUpcomingAttendanceReport && (
+                  <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2">
+                    <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <span>
+                      Agenda rapat ini masih berstatus <strong>Belum Dimulai (Upcoming)</strong>. Pengesahan dokumen daftar hadir belum diaktifkan sampai rapat dimulai.
+                    </span>
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={handleApprove}
-                  disabled={isSubmitting || isStepLocked}
-                  className="w-full min-h-[48px] py-3 px-4 rounded-xl bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-600 hover:from-teal-600 hover:to-emerald-500 text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 transition-all disabled:opacity-50 cursor-pointer active:scale-[0.99]"
+                  disabled={isSubmitting || isStepLocked || isUpcomingAttendanceReport}
+                  className="w-full min-h-[48px] py-3 px-4 rounded-xl bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-600 hover:from-teal-600 hover:to-emerald-500 text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer active:scale-[0.99]"
                 >
                   {isSubmitting ? (
                     <>
