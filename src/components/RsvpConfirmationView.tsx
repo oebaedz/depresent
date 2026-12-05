@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, Clock, MapPin, User, CheckCircle2, AlertCircle, Send, Check, HeartPulse, FileEdit, School, MessageSquare } from 'lucide-react';
 import { Meeting, RsvpStatus, SchoolProfile, Teacher, Invitation } from '../types';
 import { getCachedInvitations, submitRsvpConfirmation } from '../lib/storage';
+import { getRootBaseUrl } from '../lib/router';
 
 interface RsvpConfirmationViewProps {
   meetingId: string;
@@ -59,7 +60,7 @@ export const RsvpConfirmationView: React.FC<RsvpConfirmationViewProps> = ({
           <div className="pt-2">
             <button
               onClick={() => {
-                if (typeof window !== 'undefined') window.location.href = window.location.pathname;
+                if (typeof window !== 'undefined') window.location.href = getRootBaseUrl();
               }}
               className="px-5 py-2.5 bg-teal-600 hover:bg-teal-500 text-white rounded-xl text-sm font-semibold transition-colors cursor-pointer"
             >

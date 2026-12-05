@@ -30,6 +30,7 @@ import { AbsentTeachersModal } from './AbsentTeachersModal';
 import { DigitalSignatureBadge } from './DigitalSignatureBadge';
 import { ensureMeetingSignatures, fetchDocumentSignatures, getCachedDocumentSignatures, toggleLockMeeting } from '../lib/storage';
 import { invokeWahaNotification } from '../lib/waha';
+import { buildRootPublicUrl } from '../lib/router';
 
 
 interface ReportsViewProps {
@@ -37,6 +38,8 @@ interface ReportsViewProps {
   teachers: Teacher[];
   attendances: Attendance[];
   schoolProfile: SchoolProfile;
+  selectedMeetingId?: string;
+  onSelectMeetingId?: (id: string) => void;
 }
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
@@ -44,12 +47,32 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   teachers,
   attendances,
   schoolProfile,
+  selectedMeetingId: propSelectedMeetingId,
+  onSelectMeetingId,
 }) => {
   const defaultMeeting =
     meetings.find((m) => m.status === 'active') ||
     meetings.find((m) => m.status !== 'upcoming') ||
     meetings[0];
-  const [selectedMeetingId, setSelectedMeetingId] = useState<string>(defaultMeeting?.id || '');
+  const [localSelectedMeetingId, setLocalSelectedMeetingId] = useState<string>(
+    propSelectedMeetingId || defaultMeeting?.id || ''
+  );
+
+  useEffect(() => {
+    if (propSelectedMeetingId && meetings.some((m) => m.id === propSelectedMeetingId)) {
+      setLocalSelectedMeetingId(propSelectedMeetingId);
+    }
+  }, [propSelectedMeetingId, meetings]);
+
+  const selectedMeetingId =
+    propSelectedMeetingId && meetings.some((m) => m.id === propSelectedMeetingId)
+      ? propSelectedMeetingId
+      : localSelectedMeetingId;
+
+  const handleChangeMeeting = (id: string) => {
+    setLocalSelectedMeetingId(id);
+    onSelectMeetingId?.(id);
+  };
   const [exportSuccess, setExportSuccess] = useState<string | null>(null);
   const [isAbsentModalOpen, setIsAbsentModalOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
@@ -137,7 +160,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const getSignUrl = (role: SignerRole) => {
     if (typeof window === 'undefined' || !currentMeeting) return '';
-    return `${window.location.origin}${window.location.pathname}?sign=${currentMeeting.id}&role=${role}&doc=attendance_report`;
+    return buildRootPublicUrl(`sign=${currentMeeting.id}&role=${role}&doc=attendance_report`);
   };
 
   const handleCopySignUrl = (role: SignerRole, label: string) => {
@@ -379,8 +402,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto">
           {/* Select Meeting */}
           <select
-            value={selectedMeetingId}
-            onChange={(e) => setSelectedMeetingId(e.target.value)}
+            value={currentMeeting?.id || selectedMeetingId}
+            onChange={(e) => handleChangeMeeting(e.target.value)}
             className="text-xs font-semibold border border-slate-300 dark:border-[#0f4950] rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-50 dark:bg-[#031e21] text-slate-900 dark:text-white focus:ring-2 focus:ring-teal-500 focus:outline-hidden w-full sm:w-auto sm:max-w-xs truncate min-w-0"
           >
             {meetings.map((m) => (

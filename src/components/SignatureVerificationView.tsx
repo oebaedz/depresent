@@ -27,6 +27,7 @@ import {
 } from '../types';
 import { fetchDocumentSignatures, getCachedDocumentSignatures } from '../lib/storage';
 import { sortTeachersStructuralFirst } from '../lib/teacherGroups';
+import { getRootBaseUrl } from '../lib/router';
 
 interface SignatureVerificationViewProps {
   verificationCode: string;
@@ -216,7 +217,7 @@ export const SignatureVerificationView: React.FC<SignatureVerificationViewProps>
       <header className="max-w-3xl mx-auto flex items-center justify-between gap-3 mb-6 no-print">
         <button
           type="button"
-          onClick={onDone || (() => (window.location.href = window.location.pathname))}
+          onClick={onDone || (() => (window.location.href = getRootBaseUrl()))}
           className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#072b2f] text-slate-700 dark:text-teal-200 border border-slate-300 dark:border-[#0f4950] hover:bg-slate-100 dark:hover:bg-[#0b383d] shadow-2xs transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />

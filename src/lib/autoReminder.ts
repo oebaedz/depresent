@@ -7,6 +7,7 @@ import {
   saveAutoReminderConfig,
 } from './storage';
 import { getWahaConfig, invokeWahaNotification } from './waha';
+import { getRootBaseUrl } from './router';
 
 let isReminderCheckRunning = false;
 
@@ -110,7 +111,7 @@ export async function runAutoReminderCheck(params: {
         .forEach((inv) => meetingInvitations.set(inv.teacher_id, inv));
 
       const dateFormatted = formatIndonesianDate(meeting.meeting_date);
-      const originUrl = typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : '';
+      const originUrl = typeof window !== 'undefined' ? getRootBaseUrl() : '';
 
       // ---------------------------------------------------------------------
       // 1. PRE-MEETING REMINDER (e.g. 15/30/60/120 mins before start)

@@ -5,6 +5,7 @@ import { Attendance, Meeting, Teacher, SchoolProfile } from '../types';
 import { recordAttendance } from '../lib/storage';
 import { sound } from '../lib/audio';
 import { encodeSupabaseCredentials, getSupabaseCredentials } from '../lib/supabase';
+import { buildRootPublicUrl } from '../lib/router';
 
 const ROTATION_INTERVAL_SECONDS = 15;
 
@@ -64,7 +65,7 @@ export const ProjectorView: React.FC<ProjectorViewProps> = ({
       }
     }
 
-    const fullUrl = `${window.location.origin}${window.location.pathname}?checkin=${meetingObj.id}&tok=${token}${syncParam}`;
+    const fullUrl = buildRootPublicUrl(`checkin=${meetingObj.id}&tok=${token}${syncParam}`);
     setCheckinUrl(fullUrl);
 
     QRCode.toDataURL(fullUrl, {

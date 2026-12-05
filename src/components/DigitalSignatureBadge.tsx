@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { CheckCircle2, ShieldCheck, ExternalLink } from 'lucide-react';
 import { DocumentSignature, SchoolProfile, SignerRole } from '../types';
+import { buildRootPublicUrl } from '../lib/router';
 
 interface DigitalSignatureBadgeProps {
   signature?: DocumentSignature;
@@ -50,14 +51,14 @@ export const DigitalSignatureBadge: React.FC<DigitalSignatureBadgeProps> = ({
 
   // Verification URL for scan redirection
   const verificationUrl = typeof window !== 'undefined' && signature?.verification_code
-    ? `${window.location.origin}${window.location.pathname}?verify=${encodeURIComponent(signature.verification_code)}&meeting=${signature.meeting_id}`
+    ? buildRootPublicUrl(`verify=${encodeURIComponent(signature.verification_code)}&meeting=${signature.meeting_id}`)
     : '';
 
   // Generate QR Code data that directly directs scanner to the dedicated verification page
   useEffect(() => {
     if (isSigned && signature?.verification_code) {
       const targetUrl = typeof window !== 'undefined'
-        ? `${window.location.origin}${window.location.pathname}?verify=${encodeURIComponent(signature.verification_code)}&meeting=${signature.meeting_id}`
+        ? buildRootPublicUrl(`verify=${encodeURIComponent(signature.verification_code)}&meeting=${signature.meeting_id}`)
         : `https://depresent.verify/?code=${signature.verification_code}`;
 
       QRCode.toDataURL(targetUrl, {

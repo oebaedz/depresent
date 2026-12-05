@@ -37,9 +37,22 @@ import { getSupabase } from './lib/supabase';
 import { fetchMessageTemplatesFromDb } from './lib/waha';
 import { runAutoReminderCheck } from './lib/autoReminder';
 import { Menu, Database, AlertTriangle, CheckCircle2, Lock, Sun, Moon, BellRing, X, RefreshCw } from 'lucide-react';
+import {
+  buildRootPublicUrl,
+  getRootBaseUrl,
+  isPublicRouteActive,
+  MEETING_AWARE_TABS,
+  navigateToTab,
+  parseRouteFromLocation,
+  syncDocumentTitle,
+  updateMeetingParamInUrl,
+} from './lib/router';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    if (typeof window === 'undefined' || isPublicRouteActive()) return 'dashboard';
+    return parseRouteFromLocation().tab;
+  });
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   // Theme Management (Dark Mode & Dark Teal theme toggle)
@@ -176,8 +189,12 @@ export default function App() {
     await updateAdminPinInDb(newPin);
   };
 
-  // Selected meeting for projector or scanner
+  // Selected meeting across views (initialized from ?meeting=<id> URL param if present)
   const [selectedMeetingId, setSelectedMeetingId] = useState<string>(() => {
+    if (typeof window !== 'undefined' && !isPublicRouteActive()) {
+      const urlMeetingId = parseRouteFromLocation().meetingId;
+      if (urlMeetingId) return urlMeetingId;
+    }
     const initialMeetings = getCachedMeetings();
     const preferred =
       initialMeetings.find((m) => m.status === 'active') ||
@@ -185,6 +202,24 @@ export default function App() {
       initialMeetings[0];
     return preferred?.id || '';
   });
+
+  const handleSelectTab = useCallback(
+    (nextTab: ActiveTab) => {
+      setActiveTab(nextTab);
+      setIsMobileSidebarOpen(false);
+      navigateToTab(nextTab, selectedMeetingId);
+      syncDocumentTitle(nextTab);
+    },
+    [selectedMeetingId]
+  );
+
+  const handleSelectMeetingId = useCallback(
+    (nextMeetingId: string) => {
+      setSelectedMeetingId(nextMeetingId);
+      updateMeetingParamInUrl(activeTab, nextMeetingId);
+    },
+    [activeTab]
+  );
 
   // Fast Mobile Meeting Resolver
   const [mobileMeeting, setMobileMeeting] = useState<Meeting | undefined>(() => {
@@ -254,19 +289,25 @@ export default function App() {
         localStorage.setItem('smp_admin_pin', profileData.admin_pin);
       }
 
-      if (meetingData.length > 0 && !selectedMeetingId) {
+      if (meetingData.length > 0) {
         const preferred =
           meetingData.find((m) => m.status === 'active') ||
           meetingData.find((m) => m.status !== 'upcoming') ||
           meetingData[0];
-        setSelectedMeetingId(preferred.id);
+
+        setSelectedMeetingId((prevId) => {
+          if (prevId && meetingData.some((m) => m.id === prevId)) {
+            return prevId;
+          }
+          return preferred.id;
+        });
       }
     } catch (err) {
       console.error('Error syncing dePresent data:', err);
     } finally {
       setIsInitialLoading(false);
     }
-  }, [selectedMeetingId]);
+  }, []);
 
   const handleGlobalRefresh = useCallback(async () => {
     if (isRefreshingData) return;
@@ -281,6 +322,46 @@ export default function App() {
   useEffect(() => {
     loadAllData();
   }, [loadAllData]);
+
+  // Normalize unknown pathnames on initial load, listen to Back/Forward, and sync document title
+  useEffect(() => {
+    if (typeof window === 'undefined' || isPublicRouteActive()) return;
+
+    const initialParsed = parseRouteFromLocation();
+    if (initialParsed.isUnknownPath) {
+      navigateToTab('dashboard', selectedMeetingId, { replace: true });
+    }
+    syncDocumentTitle(initialParsed.tab);
+
+    const handlePopState = () => {
+      if (isPublicRouteActive()) return;
+      const parsed = parseRouteFromLocation();
+      setActiveTab(parsed.tab);
+      if (parsed.meetingId) {
+        setSelectedMeetingId(parsed.meetingId);
+      }
+      syncDocumentTitle(parsed.tab);
+      if (parsed.isUnknownPath) {
+        navigateToTab('dashboard', parsed.meetingId, { replace: true });
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Keep browser title synced and clean stale ?meeting= query after initial data settles
+  useEffect(() => {
+    if (isPublicRouteActive()) return;
+    syncDocumentTitle(activeTab);
+
+    if (!isInitialLoading && meetings.length > 0 && selectedMeetingId && MEETING_AWARE_TABS.has(activeTab)) {
+      const exists = meetings.some((m) => m.id === selectedMeetingId);
+      if (exists) {
+        updateMeetingParamInUrl(activeTab, selectedMeetingId);
+      }
+    }
+  }, [activeTab, selectedMeetingId, isInitialLoading, meetings]);
 
   // -------------------------------------------------------------------------
   // REAL-TIME SYNC: Otomatis sinkronisasi kehadiran tanpa perlu reload manual
@@ -457,7 +538,7 @@ export default function App() {
         attendances={attendances}
         schoolProfile={schoolProfile}
         onDone={() => {
-          if (typeof window !== 'undefined') window.location.href = window.location.pathname;
+          if (typeof window !== 'undefined') window.location.href = getRootBaseUrl();
         }}
       />
     );
@@ -495,7 +576,7 @@ export default function App() {
         teachers={teachers}
         schoolProfile={schoolProfile}
         onDone={() => {
-          if (typeof window !== 'undefined') window.location.href = window.location.pathname;
+          if (typeof window !== 'undefined') window.location.href = getRootBaseUrl();
         }}
       />
     );
@@ -563,7 +644,8 @@ export default function App() {
       {/* 1. Left Sidebar Navigation */}
       <Sidebar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={handleSelectTab}
+        selectedMeetingId={selectedMeetingId}
         isSupabaseConnected={supabaseStatus === 'connected'}
         supabaseStatus={supabaseStatus}
         isAdminUnlocked={isAdminUnlocked}
@@ -685,9 +767,11 @@ export default function App() {
                 attendances={attendances}
                 invitations={invitations}
                 schoolProfile={schoolProfile}
+                selectedMeetingId={selectedMeetingId}
+                onSelectMeetingId={handleSelectMeetingId}
                 onRefresh={loadAllData}
-                onNavigateToReports={() => setActiveTab('reports')}
-                onNavigateToScanner={() => setActiveTab('scanner')}
+                onNavigateToReports={() => handleSelectTab('reports')}
+                onNavigateToScanner={() => handleSelectTab('scanner')}
               />
             )}
 
@@ -695,6 +779,8 @@ export default function App() {
               <ScannerView
                 meetings={meetings}
                 teachers={teachers}
+                selectedMeetingId={selectedMeetingId}
+                onSelectMeetingId={handleSelectMeetingId}
                 onAttendanceRecorded={loadAllData}
               />
             )}
@@ -707,7 +793,7 @@ export default function App() {
                 schoolProfile={schoolProfile}
                 onAttendanceRecorded={loadAllData}
                 onOpenMobileCheckin={(meetingId) => {
-                  window.open(`?checkin=${meetingId}`, '_blank');
+                  window.open(buildRootPublicUrl(`checkin=${meetingId}`), '_blank');
                 }}
               />
             )}
@@ -717,7 +803,7 @@ export default function App() {
                 meetings={meetings}
                 teachers={teachers}
                 onRefresh={loadAllData}
-                onSelectActiveMeeting={(id) => setSelectedMeetingId(id)}
+                onSelectActiveMeeting={(id) => handleSelectMeetingId(id)}
               />
             )}
 
@@ -726,6 +812,8 @@ export default function App() {
                 meetings={meetings}
                 teachers={teachers}
                 schoolProfile={schoolProfile}
+                selectedMeetingId={selectedMeetingId}
+                onSelectMeetingId={handleSelectMeetingId}
                 onRefreshMeetings={loadAllData}
               />
             )}
@@ -735,6 +823,8 @@ export default function App() {
                 meetings={meetings}
                 teachers={teachers}
                 invitations={invitations}
+                selectedMeetingId={selectedMeetingId}
+                onSelectMeetingId={handleSelectMeetingId}
                 onRefreshInvitations={loadAllData}
                 schoolProfile={schoolProfile}
               />
@@ -754,6 +844,8 @@ export default function App() {
                 teachers={teachers}
                 attendances={attendances}
                 schoolProfile={schoolProfile}
+                selectedMeetingId={selectedMeetingId}
+                onSelectMeetingId={handleSelectMeetingId}
               />
             )}
 

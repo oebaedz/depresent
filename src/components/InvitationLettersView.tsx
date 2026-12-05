@@ -51,11 +51,14 @@ import {
 } from '../lib/invitationLetter';
 import { captureElementAsJpeg, captureElementAsPng } from '../lib/infographicExport';
 import { invokeWahaNotification } from '../lib/waha';
+import { buildRootPublicUrl } from '../lib/router';
 
 interface InvitationLettersViewProps {
   meetings: Meeting[];
   teachers: Teacher[];
   schoolProfile: SchoolProfile;
+  selectedMeetingId?: string;
+  onSelectMeetingId?: (id: string) => void;
   onRefreshMeetings: () => void;
 }
 
@@ -63,11 +66,29 @@ export const InvitationLettersView: React.FC<InvitationLettersViewProps> = ({
   meetings,
   teachers,
   schoolProfile,
+  selectedMeetingId: propSelectedMeetingId,
+  onSelectMeetingId,
 }) => {
   const sortedMeetingsList = useMemo(() => sortMeetingsClosestFirst(meetings), [meetings]);
-  const [selectedMeetingId, setSelectedMeetingId] = useState<string>(
-    () => sortedMeetingsList[0]?.id || meetings[0]?.id || ''
+  const [localSelectedMeetingId, setLocalSelectedMeetingId] = useState<string>(
+    () => propSelectedMeetingId || sortedMeetingsList[0]?.id || meetings[0]?.id || ''
   );
+
+  useEffect(() => {
+    if (propSelectedMeetingId && meetings.some((m) => m.id === propSelectedMeetingId)) {
+      setLocalSelectedMeetingId(propSelectedMeetingId);
+    }
+  }, [propSelectedMeetingId, meetings]);
+
+  const selectedMeetingId =
+    propSelectedMeetingId && meetings.some((m) => m.id === propSelectedMeetingId)
+      ? propSelectedMeetingId
+      : localSelectedMeetingId;
+
+  const handleChangeMeeting = (id: string) => {
+    setLocalSelectedMeetingId(id);
+    onSelectMeetingId?.(id);
+  };
 
   const currentMeeting = useMemo(
     () => meetings.find((m) => m.id === selectedMeetingId) || sortedMeetingsList[0] || meetings[0],
@@ -172,9 +193,9 @@ export const InvitationLettersView: React.FC<InvitationLettersViewProps> = ({
 
   const verificationUrl = useMemo(() => {
     if (typeof window === 'undefined' || !letterHeadSig?.verification_code) return '';
-    return `${window.location.origin}${window.location.pathname}?verify=${encodeURIComponent(
-      letterHeadSig.verification_code
-    )}&meeting=${letterHeadSig.meeting_id}`;
+    return buildRootPublicUrl(
+      `verify=${encodeURIComponent(letterHeadSig.verification_code)}&meeting=${letterHeadSig.meeting_id}`
+    );
   }, [letterHeadSig]);
 
   useEffect(() => {
@@ -437,7 +458,9 @@ export const InvitationLettersView: React.FC<InvitationLettersViewProps> = ({
 
       const headmasterPhone = schoolProfile.headmaster_phone || schoolProfile.phone || '';
       const headmasterName = schoolProfile.headmaster_name || 'Kepala Sekolah';
-      const approvalUrl = `${window.location.origin}${window.location.pathname}?sign=${currentMeeting.id}&role=headmaster&doc=invitation_letter`;
+      const approvalUrl = buildRootPublicUrl(
+        `sign=${currentMeeting.id}&role=headmaster&doc=invitation_letter`
+      );
 
       if (isLetterSigned) {
         showToast('Surat undangan ini sudah disahkan oleh Kepala Sekolah. Membuka lembar status...', 'info');
@@ -680,7 +703,7 @@ export const InvitationLettersView: React.FC<InvitationLettersViewProps> = ({
 
   const approvalUrlPreview =
     typeof window !== 'undefined'
-      ? `${window.location.origin}${window.location.pathname}?sign=${currentMeeting.id}&role=headmaster&doc=invitation_letter`
+      ? buildRootPublicUrl(`sign=${currentMeeting.id}&role=headmaster&doc=invitation_letter`)
       : '';
 
   return (
@@ -717,8 +740,8 @@ export const InvitationLettersView: React.FC<InvitationLettersViewProps> = ({
                 Agenda Rapat
               </label>
               <select
-                value={selectedMeetingId}
-                onChange={(e) => setSelectedMeetingId(e.target.value)}
+                value={currentMeeting?.id || selectedMeetingId}
+                onChange={(e) => handleChangeMeeting(e.target.value)}
                 className="w-full bg-slate-50 dark:bg-[#031e21] border border-slate-300 dark:border-[#0f4950] rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-teal-100 focus:outline-hidden focus:border-teal-500"
               >
                 {sortedMeetingsList.map((m) => (

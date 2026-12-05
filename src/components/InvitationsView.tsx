@@ -35,6 +35,7 @@ import { DEFAULT_WAHA_CONFIG, getWahaConfig, invokeWahaNotification, saveWahaCon
 import { generateUUID, isValidUUID } from '../lib/uuid';
 import { UnconfirmedRsvpModal } from './UnconfirmedRsvpModal';
 import { DigitalSignatureBadge } from './DigitalSignatureBadge';
+import { buildRootPublicUrl } from '../lib/router';
 
 
 // Helper to convert 0-indexed month to Roman numeral
@@ -61,6 +62,8 @@ interface InvitationsViewProps {
   meetings: Meeting[];
   teachers: Teacher[];
   invitations: Invitation[];
+  selectedMeetingId?: string;
+  onSelectMeetingId?: (id: string) => void;
   onRefreshInvitations: () => void;
   schoolProfile: SchoolProfile;
 }
@@ -69,12 +72,32 @@ export const InvitationsView: React.FC<InvitationsViewProps> = ({
   meetings,
   teachers,
   invitations,
+  selectedMeetingId: propSelectedMeetingId,
+  onSelectMeetingId,
   onRefreshInvitations,
   schoolProfile,
 }) => {
   // Urutkan rapat: yang terdekat yang akan dilaksanakan muncul di urutan teratas
   const sortedMeetingsList = useMemo(() => sortMeetingsClosestFirst(meetings), [meetings]);
-  const [selectedMeetingId, setSelectedMeetingId] = useState<string>(() => sortedMeetingsList[0]?.id || meetings[0]?.id || '');
+  const [localSelectedMeetingId, setLocalSelectedMeetingId] = useState<string>(
+    () => propSelectedMeetingId || sortedMeetingsList[0]?.id || meetings[0]?.id || ''
+  );
+
+  useEffect(() => {
+    if (propSelectedMeetingId && meetings.some((m) => m.id === propSelectedMeetingId)) {
+      setLocalSelectedMeetingId(propSelectedMeetingId);
+    }
+  }, [propSelectedMeetingId, meetings]);
+
+  const selectedMeetingId =
+    propSelectedMeetingId && meetings.some((m) => m.id === propSelectedMeetingId)
+      ? propSelectedMeetingId
+      : localSelectedMeetingId;
+
+  const handleChangeMeeting = (id: string) => {
+    setLocalSelectedMeetingId(id);
+    onSelectMeetingId?.(id);
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [filterRsvp, setFilterRsvp] = useState<string>('all');
   const [isSendingBulk, setIsSendingBulk] = useState(false);
@@ -200,8 +223,7 @@ export const InvitationsView: React.FC<InvitationsViewProps> = ({
   // Generate personalized WhatsApp message and RSVP URL
   const getPersonalizedUrl = (teacherId: string) => {
     if (typeof window === 'undefined') return '';
-    const base = `${window.location.origin}${window.location.pathname}`;
-    return `${base}?rsvp=${currentMeeting.id}&t=${teacherId}`;
+    return buildRootPublicUrl(`rsvp=${currentMeeting.id}&t=${teacherId}`);
   };
 
   const getPersonalizedMessage = (teacher: Teacher) => {
@@ -630,12 +652,12 @@ export const InvitationsView: React.FC<InvitationsViewProps> = ({
 
     if (isExpeditionFullySigned) {
       showToast('Buku Ekspedisi telah lengkap disahkan oleh Staf Administrasi dan Kepala Sekolah!', 'info');
-      const signUrl = `${window.location.origin}${window.location.pathname}?sign=${currentMeeting.id}&role=headmaster&doc=expedition_book`;
+      const signUrl = buildRootPublicUrl(`sign=${currentMeeting.id}&role=headmaster&doc=expedition_book`);
       window.open(signUrl, '_blank');
       return;
     }
 
-    const signUrl = `${window.location.origin}${window.location.pathname}?sign=${currentMeeting.id}&role=${targetRole}&doc=expedition_book`;
+    const signUrl = buildRootPublicUrl(`sign=${currentMeeting.id}&role=${targetRole}&doc=expedition_book`);
     const stepLabel = needAdminSign ? 'Tahap 1: Staf Administrasi' : 'Tahap 2: Kepala Sekolah';
 
     const textMsg = `*PERMOHONAN PENGESAHAN BUKU EKSPEDISI RESMI*\n` +
@@ -874,8 +896,8 @@ export const InvitationsView: React.FC<InvitationsViewProps> = ({
               Agenda Rapat
             </label>
             <select
-              value={selectedMeetingId}
-              onChange={(e) => setSelectedMeetingId(e.target.value)}
+              value={currentMeeting?.id || selectedMeetingId}
+              onChange={(e) => handleChangeMeeting(e.target.value)}
               className="w-full bg-slate-50 dark:bg-[#031e21] border border-slate-300 dark:border-[#0f4950] rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-teal-100 focus:outline-hidden focus:border-teal-500"
             >
               {sortedMeetingsList.map((m) => (

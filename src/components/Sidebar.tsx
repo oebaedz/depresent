@@ -20,12 +20,14 @@ import {
   ClipboardCheck,
 } from 'lucide-react';
 import { SchoolProfile } from '../types';
+import { ActiveTab, buildTabUrl } from '../lib/router';
 
-export type ActiveTab = 'dashboard' | 'scanner' | 'projector' | 'meetings' | 'letters' | 'invitations' | 'teachers' | 'reports' | 'profile';
+export type { ActiveTab };
 
 interface SidebarProps {
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
+  selectedMeetingId?: string;
   isSupabaseConnected: boolean;
   supabaseStatus: 'local' | 'tables_missing' | 'connected' | 'demo';
   isAdminUnlocked: boolean;
@@ -42,6 +44,7 @@ interface SidebarProps {
 export const Sidebar: React.FC<SidebarProps> = ({
   activeTab,
   setActiveTab,
+  selectedMeetingId,
   isSupabaseConnected,
   supabaseStatus,
   isAdminUnlocked,
@@ -71,6 +74,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
     onCloseMobile();
   };
 
+  const handleAnchorClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    tab: ActiveTab
+  ) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    handleNavClick(tab);
+  };
+
   return (
     <>
       {/* Mobile Backdrop */}
@@ -89,8 +103,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         {/* Brand Lockup */}
         <div className="h-18 px-5 border-b border-teal-900/70 dark:border-slate-800 flex items-center justify-between shrink-0">
-          <button
-            onClick={() => handleNavClick('dashboard')}
+          <a
+            href={buildTabUrl('dashboard', selectedMeetingId)}
+            onClick={(e) => handleAnchorClick(e, 'dashboard')}
             className="flex items-center gap-3 text-left hover:opacity-95 transition-opacity cursor-pointer"
           >
             {schoolProfile.logo_url ? (
@@ -112,7 +127,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 Sistem Presensi Kegiatan
               </span>
             </div>
-          </button>
+          </a>
 
           {/* Mobile Close Button */}
           <button
@@ -132,9 +147,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
             return (
-              <button
+              <a
                 key={item.id}
-                onClick={() => handleNavClick(item.id)}
+                href={buildTabUrl(item.id, selectedMeetingId)}
+                onClick={(e) => handleAnchorClick(e, item.id)}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                   isActive
                     ? 'bg-teal-700 text-white shadow-xs'
@@ -145,7 +161,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {item.icon}
                 </span>
                 <span>{item.label}</span>
-              </button>
+              </a>
             );
           })}
         </nav>

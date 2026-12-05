@@ -9,17 +9,43 @@ import { getWahaConfig, invokeWahaNotification } from '../lib/waha';
 interface ScannerViewProps {
   meetings: Meeting[];
   teachers: Teacher[];
+  selectedMeetingId?: string;
+  onSelectMeetingId?: (id: string) => void;
   onAttendanceRecorded: () => void;
 }
 
-export const ScannerView: React.FC<ScannerViewProps> = ({ meetings, teachers, onAttendanceRecorded }) => {
+export const ScannerView: React.FC<ScannerViewProps> = ({
+  meetings,
+  teachers,
+  selectedMeetingId: propSelectedMeetingId,
+  onSelectMeetingId,
+  onAttendanceRecorded,
+}) => {
   // Find current active meeting (prefer active, fallback to non-upcoming)
   const activeMeetings = meetings.filter((m) => m.status === 'active');
   const defaultMeeting =
     activeMeetings.length > 0
       ? activeMeetings[0]
       : meetings.find((m) => m.status !== 'upcoming') || meetings[0];
-  const [selectedMeetingId, setSelectedMeetingId] = useState<string>(defaultMeeting?.id || '');
+  const [localSelectedMeetingId, setLocalSelectedMeetingId] = useState<string>(
+    propSelectedMeetingId || defaultMeeting?.id || ''
+  );
+
+  useEffect(() => {
+    if (propSelectedMeetingId && meetings.some((m) => m.id === propSelectedMeetingId)) {
+      setLocalSelectedMeetingId(propSelectedMeetingId);
+    }
+  }, [propSelectedMeetingId, meetings]);
+
+  const selectedMeetingId =
+    propSelectedMeetingId && meetings.some((m) => m.id === propSelectedMeetingId)
+      ? propSelectedMeetingId
+      : localSelectedMeetingId;
+
+  const handleChangeMeeting = (id: string) => {
+    setLocalSelectedMeetingId(id);
+    onSelectMeetingId?.(id);
+  };
 
   const [isScanning, setIsScanning] = useState(false);
   const [cameras, setCameras] = useState<{ id: string; label: string }[]>([]);
@@ -313,8 +339,8 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ meetings, teachers, on
         <div className="flex items-center gap-2 w-full md:w-auto">
           <label className="text-xs font-semibold text-slate-600 dark:text-teal-100 shrink-0">Agenda:</label>
           <select
-            value={selectedMeetingId}
-            onChange={(e) => setSelectedMeetingId(e.target.value)}
+            value={selectedMeeting?.id || selectedMeetingId}
+            onChange={(e) => handleChangeMeeting(e.target.value)}
             className="text-xs font-medium border border-slate-300 dark:border-[#0f4950] rounded-lg px-2.5 py-1.5 bg-slate-50 dark:bg-[#031e21] text-slate-800 dark:text-white focus:ring-2 focus:ring-teal-600 focus:outline-hidden flex-1 md:w-auto md:max-w-xs truncate min-w-0"
           >
             {meetings.map((m) => (

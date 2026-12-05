@@ -43,6 +43,7 @@ import {
   formatIndonesianDay,
   getCachedInvitationLetterDraft,
 } from '../lib/invitationLetter';
+import { buildRootPublicUrl, getRootBaseUrl } from '../lib/router';
 import { invokeWahaNotification } from '../lib/waha';
 import { DigitalSignatureBadge } from './DigitalSignatureBadge';
 
@@ -306,7 +307,9 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
                 ? 'Surat Undangan Kedinasan Resmi'
                 : 'Laporan Daftar Hadir Rapat';
 
-            const approvalUrl = `${window.location.origin}${window.location.pathname}?sign=${currentMeeting.id}&role=${nextSig.signer_role}&doc=${docParam}`;
+            const approvalUrl = buildRootPublicUrl(
+              `sign=${currentMeeting.id}&role=${nextSig.signer_role}&doc=${docParam}`
+            );
             const message = `*PERMINTAAN TANDA TANGAN & PENGESAHAN DOKUMEN*\n` +
               `Yth. ${nextSig.signer_name} (${nextRoleLabel}),\n\n` +
               `Tahap tanda tangan sebelumnya telah disetujui. Mohon kesediaan Bapak/Ibu untuk memeriksa dan menandatangani dokumen:\n` +
@@ -352,7 +355,7 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
       {/* Top Floating Control Bar */}
       <div className="max-w-2xl mx-auto flex items-center justify-between mb-4 no-print">
         <a
-          href={window.location.pathname}
+          href={getRootBaseUrl()}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-teal-300 hover:text-slate-900 dark:hover:text-white transition-colors"
         >
           <span>← Kembali ke Aplikasi</span>
@@ -875,7 +878,9 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
                 {currentSigner.verification_code && (
                   <div className="pt-2">
                     <a
-                      href={`${window.location.origin}${window.location.pathname}?verify=${currentSigner.verification_code}&meeting=${currentSigner.meeting_id}`}
+                      href={buildRootPublicUrl(
+                        `verify=${encodeURIComponent(currentSigner.verification_code)}&meeting=${currentSigner.meeting_id}`
+                      )}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-700 dark:text-teal-300 hover:underline"

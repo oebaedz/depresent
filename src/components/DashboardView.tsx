@@ -12,6 +12,8 @@ interface DashboardViewProps {
   attendances: Attendance[];
   invitations?: Invitation[];
   schoolProfile: SchoolProfile;
+  selectedMeetingId?: string;
+  onSelectMeetingId?: (id: string) => void;
   onRefresh: () => void;
   onNavigateToReports: () => void;
   onNavigateToScanner: () => void;
@@ -23,6 +25,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   attendances,
   invitations = [],
   schoolProfile,
+  selectedMeetingId: propSelectedMeetingId,
+  onSelectMeetingId,
   onRefresh,
   onNavigateToReports,
   onNavigateToScanner,
@@ -31,7 +35,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     meetings.find((m) => m.status === 'active') ||
     meetings.find((m) => m.status !== 'upcoming') ||
     meetings[0];
-  const [selectedMeetingId, setSelectedMeetingId] = useState<string>(activeMeeting?.id || '');
+  const [localSelectedMeetingId, setLocalSelectedMeetingId] = useState<string>(
+    propSelectedMeetingId || activeMeeting?.id || ''
+  );
+
+  useEffect(() => {
+    if (propSelectedMeetingId && meetings.some((m) => m.id === propSelectedMeetingId)) {
+      setLocalSelectedMeetingId(propSelectedMeetingId);
+    }
+  }, [propSelectedMeetingId, meetings]);
+
+  const selectedMeetingId =
+    propSelectedMeetingId && meetings.some((m) => m.id === propSelectedMeetingId)
+      ? propSelectedMeetingId
+      : localSelectedMeetingId;
+
+  const handleChangeMeeting = (id: string) => {
+    setLocalSelectedMeetingId(id);
+    onSelectMeetingId?.(id);
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | AttendanceStatus | 'belum'>('all');
   const [wahaActionLoading, setWahaActionLoading] = useState<string | null>(null);
@@ -291,8 +313,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="flex items-center gap-2 w-full md:w-auto">
           {/* Meeting Selector */}
           <select
-            value={selectedMeetingId}
-            onChange={(e) => setSelectedMeetingId(e.target.value)}
+            value={currentMeeting?.id || selectedMeetingId}
+            onChange={(e) => handleChangeMeeting(e.target.value)}
             className="text-xs font-semibold border border-slate-300 dark:border-[#0f4950] rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-50 dark:bg-[#031e21] text-slate-900 dark:text-white focus:ring-2 focus:ring-teal-500 focus:outline-hidden flex-1 md:w-auto md:max-w-xs truncate min-w-0"
           >
             {meetings.map((m) => (

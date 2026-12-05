@@ -18,6 +18,7 @@ import { Meeting, SchoolProfile, Teacher } from '../types';
 import { recordAttendance, fetchAttendances } from '../lib/storage';
 import { sound } from '../lib/audio';
 import { getWahaConfig, invokeWahaNotification } from '../lib/waha';
+import { getRootBaseUrl } from '../lib/router';
 
 interface MobileCheckinViewProps {
   meeting: Meeting | undefined;
@@ -187,7 +188,7 @@ export const MobileCheckinView: React.FC<MobileCheckinViewProps> = ({
           </div>
           <div className="pt-2">
             <button
-              onClick={() => (window.location.href = window.location.pathname)}
+              onClick={() => (window.location.href = getRootBaseUrl())}
               className="w-full py-2.5 px-4 bg-teal-800 hover:bg-teal-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors shadow-xs cursor-pointer"
             >
               <span>Kembali ke Beranda</span>
@@ -216,7 +217,7 @@ export const MobileCheckinView: React.FC<MobileCheckinViewProps> = ({
           </div>
           <div className="pt-2">
             <button
-              onClick={() => (window.location.href = window.location.pathname)}
+              onClick={() => (window.location.href = getRootBaseUrl())}
               className="w-full py-2.5 px-4 bg-teal-800 hover:bg-teal-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors shadow-xs cursor-pointer"
             >
               <span>Kembali ke Beranda</span>
