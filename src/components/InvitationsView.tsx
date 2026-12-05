@@ -16,7 +16,6 @@ import {
   MapPin,
   User,
   HeartPulse,
-  Save,
   Clock,
   RefreshCw,
   BellRing,
@@ -31,7 +30,7 @@ import {
 } from 'lucide-react';
 import { Invitation, Meeting, RsvpStatus, SchoolProfile, Teacher, WahaConfig, DocumentSignature, SignerRole } from '../types';
 import { sortTeachersStructuralFirst } from '../lib/teacherGroups';
-import { ensureMeetingSignatures, getCachedDocumentSignatures, saveBatchInvitations, saveInvitation, saveMeeting, sortMeetingsClosestFirst } from '../lib/storage';
+import { ensureMeetingSignatures, getCachedDocumentSignatures, saveBatchInvitations, saveInvitation, sortMeetingsClosestFirst } from '../lib/storage';
 import { DEFAULT_WAHA_CONFIG, getWahaConfig, invokeWahaNotification, saveWahaConfig, fetchMessageTemplatesFromDb } from '../lib/waha';
 import { generateUUID, isValidUUID } from '../lib/uuid';
 import { UnconfirmedRsvpModal } from './UnconfirmedRsvpModal';
@@ -103,31 +102,26 @@ export const InvitationsView: React.FC<InvitationsViewProps> = ({
 
   const currentMeeting = meetings.find((m) => m.id === selectedMeetingId) || sortedMeetingsList[0] || meetings[0];
 
-  // 1 Nomor surat untuk 1 kegiatan (sama untuk seluruh peserta rapat)
-  const [dispatchDate, setDispatchDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
-  const [letterNumber, setLetterNumber] = useState<string>(() =>
-    getDefaultLetterNumber(currentMeeting?.meeting_date)
+  // Nomor & tanggal surat diturunkan otomatis (read-only) dari data Agenda Rapat
+  const dispatchDate = useMemo(
+    () => currentMeeting?.letter_date?.trim() || new Date().toISOString().split('T')[0],
+    [currentMeeting?.letter_date]
   );
 
-  // Sync letter number from current meeting record or existing invitations of this meeting
-  useEffect(() => {
-    if (!currentMeeting) return;
-    if (currentMeeting.letter_number && currentMeeting.letter_number !== '-') {
-      setLetterNumber(currentMeeting.letter_number);
-    } else {
-      const inv = invitations.find(
-        (i) => i.meeting_id === currentMeeting.id && i.letter_number && i.letter_number !== '-'
-      );
-      if (inv?.letter_number) {
-        setLetterNumber(inv.letter_number);
-        if (inv.dispatch_date) {
-          setDispatchDate(inv.dispatch_date);
-        }
-      } else {
-        setLetterNumber(getDefaultLetterNumber(currentMeeting.meeting_date || dispatchDate));
-      }
+  const letterNumber = useMemo(() => {
+    if (currentMeeting?.letter_number && currentMeeting.letter_number !== '-') {
+      return currentMeeting.letter_number;
     }
-  }, [currentMeeting, invitations, dispatchDate]);
+    const existingInv = currentMeeting
+      ? invitations.find(
+          (i) => i.meeting_id === currentMeeting.id && i.letter_number && i.letter_number !== '-'
+        )
+      : undefined;
+    if (existingInv?.letter_number) {
+      return existingInv.letter_number;
+    }
+    return getDefaultLetterNumber(currentMeeting?.letter_date || currentMeeting?.meeting_date);
+  }, [currentMeeting, invitations]);
 
   // Teachers expected for this meeting (respecting target_type and invited_teacher_ids)
   const meetingTeachers = useMemo(() => {
@@ -202,43 +196,6 @@ export const InvitationsView: React.FC<InvitationsViewProps> = ({
 
     return { total, sentCount, attendingCount, permissionCount, sickCount, unconfirmedCount };
   }, [meetingTeachers, currentMeetingInvitationsMap]);
-
-  // Apply single letter number to all teachers for this meeting and persist in DB
-  const handleApplyLetterNumber = async () => {
-    if (!currentMeeting || !letterNumber.trim()) return;
-    const cleanNum = letterNumber.trim();
-
-    // 1. Persist directly in current meeting record (both localStorage and Supabase DB)
-    await saveMeeting({
-      ...currentMeeting,
-      letter_number: cleanNum,
-    });
-
-    // 2. Persist to all invitations for this meeting
-    const toSave: Invitation[] = [];
-    meetingTeachers.forEach((teacher) => {
-      const existing = currentMeetingInvitationsMap.get(teacher.id);
-
-      toSave.push({
-        id: isValidUUID(existing?.id || '') ? existing!.id : generateUUID(),
-        meeting_id: currentMeeting.id,
-        teacher_id: teacher.id,
-        letter_number: cleanNum,
-        dispatch_date: dispatchDate,
-        dispatch_channel: existing?.dispatch_channel || 'whatsapp',
-        dispatch_status: existing?.dispatch_status || 'pending',
-        sent_at: existing?.sent_at,
-        rsvp_status: existing?.rsvp_status || 'unconfirmed',
-        rsvp_notes: existing?.rsvp_notes || '',
-        rsvp_at: existing?.rsvp_at,
-        created_at: existing?.created_at || new Date().toISOString(),
-      });
-    });
-
-    await saveBatchInvitations(toSave);
-    onRefreshInvitations();
-    showToast(`Nomor surat "${cleanNum}" berhasil disimpan di database & diterapkan untuk seluruh ${toSave.length} peserta rapat.`);
-  };
 
   // Generate personalized WhatsApp message and RSVP URL
   const getPersonalizedUrl = (teacherId: string) => {
@@ -778,10 +735,10 @@ export const InvitationsView: React.FC<InvitationsViewProps> = ({
           <div className="hidden md:block min-w-0">
             <h2 className="text-base lg:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Mail className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-              <span>Surat Undangan &amp; Buku Ekspedisi</span>
+              <span>Buku Ekspedisi &amp; Tanda Terima RSVP</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-teal-200/70 mt-0.5">
-              Penerbitan surat dinas, pengiriman RSVP WhatsApp, dan buku ekspedisi kedinasan.
+              Pengiriman RSVP WhatsApp personal, pemantauan konfirmasi, dan buku ekspedisi kedinasan.
             </p>
           </div>
 
@@ -910,10 +867,9 @@ export const InvitationsView: React.FC<InvitationsViewProps> = ({
           </div>
         </div>
 
-        {/* Meeting Selector & Single Letter Numbering Bar */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5 sm:gap-4">
-          {/* Select Meeting */}
-          <div className="bg-white dark:bg-[#072b2f] border border-slate-200 dark:border-[#0f4950] rounded-xl p-3 sm:p-4 shadow-xs space-y-1.5">
+        {/* Meeting Selector Bar (Nomor & Tgl Surat otomatis diambil dari Agenda Rapat) */}
+        <div className="bg-white dark:bg-[#072b2f] border border-slate-200 dark:border-[#0f4950] rounded-xl p-3 sm:p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex-1 min-w-0 space-y-1">
             <label className="block text-[11px] font-semibold text-slate-600 dark:text-teal-200">
               Agenda Rapat
             </label>
@@ -929,57 +885,18 @@ export const InvitationsView: React.FC<InvitationsViewProps> = ({
                 </option>
               ))}
             </select>
+          </div>
 
-            {currentMeeting && (
+          {currentMeeting && (
+            <div className="sm:text-right space-y-0.5 shrink-0">
+              <p className="text-[11px] font-mono font-semibold text-slate-700 dark:text-teal-200">
+                No. Surat: {letterNumber}
+              </p>
               <p className="text-[11px] text-slate-500 dark:text-teal-200/75 truncate">
                 {currentMeeting.room} · {currentMeeting.start_time.slice(0, 5)}–{currentMeeting.end_time.slice(0, 5)} WIB · {currentMeeting.leader_name}
               </p>
-            )}
-          </div>
-
-          {/* 1 Nomor Surat untuk 1 Kegiatan */}
-          <div className="lg:col-span-2 bg-white dark:bg-[#072b2f] border border-slate-200 dark:border-[#0f4950] rounded-xl p-3 sm:p-4 shadow-xs space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-slate-600 dark:text-teal-200 truncate">
-                Nomor Surat Dinas &amp; Tanggal Kirim
-              </span>
-              <button
-                type="button"
-                onClick={handleApplyLetterNumber}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-500/10 hover:bg-teal-500/20 text-teal-700 dark:text-teal-300 border border-teal-500/30 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Save className="w-3 h-3 shrink-0" />
-                <span>Terapkan</span>
-              </button>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <div className="sm:col-span-2">
-                <input
-                  type="text"
-                  value={letterNumber}
-                  onChange={(e) => setLetterNumber(e.target.value)}
-                  placeholder={`No. Surat: ${getDefaultLetterNumber(currentMeeting?.meeting_date || dispatchDate)}`}
-                  aria-label="Nomor Surat Dinas Rapat"
-                  className="w-full bg-slate-50 dark:bg-[#031e21] border border-slate-300 dark:border-[#0f4950] rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-teal-100 font-mono font-medium focus:outline-hidden focus:border-teal-500"
-                />
-              </div>
-
-              <div>
-                <input
-                  type="date"
-                  value={dispatchDate}
-                  onChange={(e) => setDispatchDate(e.target.value)}
-                  aria-label="Tanggal Pengiriman"
-                  className="w-full bg-slate-50 dark:bg-[#031e21] border border-slate-300 dark:border-[#0f4950] rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-teal-100 focus:outline-hidden focus:border-teal-500"
-                />
-              </div>
-            </div>
-
-            <p className="hidden sm:block text-[11px] text-slate-400 dark:text-teal-200/60">
-              Nomor surat tercantum otomatis pada pesan WhatsApp guru dan kop surat laporan ekspedisi.
-            </p>
-          </div>
+          )}
         </div>
 
         {/* Metric Cards (Compact 3x2 grid on mobile, 6x1 on desktop) */}

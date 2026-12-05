@@ -9,6 +9,7 @@ import { ReportsView } from './components/ReportsView';
 import { SchoolProfileView } from './components/SchoolProfileView';
 import { MobileCheckinView } from './components/MobileCheckinView';
 import { InvitationsView } from './components/InvitationsView';
+import { InvitationLettersView } from './components/InvitationLettersView';
 import { RsvpConfirmationView } from './components/RsvpConfirmationView';
 import { SignatureApprovalView } from './components/SignatureApprovalView';
 import { SignatureVerificationView } from './components/SignatureVerificationView';
@@ -550,7 +551,8 @@ export default function App() {
     scanner: { title: 'Scan Panitia', subtitle: 'Pindai ID Card fisik guru menggunakan kamera pemindai' },
     projector: { title: 'Layar Proyektor Rapat', subtitle: 'Tampilan layar lebar panggung rapat & presensi mandiri' },
     meetings: { title: 'Agenda Rapat & Kegiatan', subtitle: 'Kelola jadwal rapat kedinasan, pimpinan & notulis' },
-    invitations: { title: 'Surat Undangan & Buku Ekspedisi', subtitle: 'Penerbitan surat dinas, pengiriman RSVP WhatsApp WAHA, dan cetak buku ekspedisi resmi' },
+    letters: { title: 'Surat Undangan Resmi', subtitle: 'Generate surat dinas ber-kop sekolah, persetujuan QR Kepala Sekolah, PDF & kirim grup' },
+    invitations: { title: 'Buku Ekspedisi & RSVP', subtitle: 'Distribusi RSVP WhatsApp WAHA, pantau konfirmasi guru, dan pengesahan buku ekspedisi' },
     teachers: { title: 'Data Guru & ID Card Portrait', subtitle: 'Manajemen PTK ber-NIY dan cetak ID Card format tegak' },
     reports: { title: 'Laporan Resmi Kedinasan', subtitle: 'Format siap cetak Kop Surat Yayasan dan ekspor spreadsheet XLSX' },
     profile: { title: 'Profil Yayasan & Sekolah', subtitle: 'Konfigurasi identitas yayasan, sekolah, logo & PIN admin' },
@@ -716,6 +718,15 @@ export default function App() {
                 teachers={teachers}
                 onRefresh={loadAllData}
                 onSelectActiveMeeting={(id) => setSelectedMeetingId(id)}
+              />
+            )}
+
+            {activeTab === 'letters' && (
+              <InvitationLettersView
+                meetings={meetings}
+                teachers={teachers}
+                schoolProfile={schoolProfile}
+                onRefreshMeetings={loadAllData}
               />
             )}
 

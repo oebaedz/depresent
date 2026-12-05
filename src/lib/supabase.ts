@@ -257,19 +257,21 @@ CREATE TABLE IF NOT EXISTS smp_meetings (
   target_type TEXT NOT NULL DEFAULT 'all', -- 'all' atau 'custom'
   invited_teacher_ids JSONB DEFAULT '[]'::jsonb, -- daftar ID guru peserta terpilih
   letter_number TEXT DEFAULT '-', -- nomor surat dinas resmi kegiatan
+  letter_date TEXT DEFAULT '', -- tanggal dikeluarkan surat dinas
   notes TEXT DEFAULT '',
   is_locked BOOLEAN NOT NULL DEFAULT false, -- rapat terkunci setelah disahkan
   locked_at TIMESTAMPTZ, -- waktu rapat dikunci
   created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
--- Pastikan kolom pimpinan, notulis, letter_number, locked, dan selective attendees ada jika tabel sudah terbuat sebelumnya
+-- Pastikan kolom pimpinan, notulis, letter_number, letter_date, locked, dan selective attendees ada jika tabel sudah terbuat sebelumnya
 ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS leader_niy TEXT DEFAULT '';
 ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS secretary_name TEXT DEFAULT '';
 ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS secretary_niy TEXT DEFAULT '';
 ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS target_type TEXT DEFAULT 'all';
 ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS invited_teacher_ids JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS letter_number TEXT DEFAULT '-';
+ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS letter_date TEXT DEFAULT '';
 ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS is_locked BOOLEAN DEFAULT false;
 ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS locked_at TIMESTAMPTZ;
 
@@ -392,15 +394,17 @@ export const SUPABASE_SQL_MIGRATION_V4 = `-- ===================================
 ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS target_type TEXT DEFAULT 'all';
 ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS invited_teacher_ids JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS letter_number TEXT DEFAULT '-';
+ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS letter_date TEXT DEFAULT '';
 ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS is_locked BOOLEAN DEFAULT false;
 ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS locked_at TIMESTAMPTZ;
 `;
 
 export const SUPABASE_SQL_LETTER_NUMBER = `-- ============================================================
--- SKEMA & MIGRASI KOLOM NOMOR SURAT KEDINASAN (letter_number)
--- Jalankan skrip ini di SQL Editor Supabase untuk mendukung penyimpanan nomor surat:
+-- SKEMA & MIGRASI KOLOM NOMOR & TANGGAL SURAT KEDINASAN
+-- Jalankan skrip ini di SQL Editor Supabase untuk mendukung penyimpanan nomor & tanggal surat:
 -- ============================================================
 ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS letter_number TEXT DEFAULT '-';
+ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS letter_date TEXT DEFAULT '';
 ALTER TABLE smp_invitations ADD COLUMN IF NOT EXISTS letter_number TEXT DEFAULT '-';
 `;
 

@@ -366,6 +366,8 @@ export const SignatureVerificationView: React.FC<SignatureVerificationViewProps>
                 <span className="text-[11px] text-slate-500 dark:text-teal-400 block">
                   {verifiedSignature?.document_type === 'attendance_report'
                     ? 'Laporan Daftar Hadir Rapat'
+                    : verifiedSignature?.document_type === 'invitation_letter'
+                    ? 'Surat Undangan Kedinasan Resmi'
                     : 'Buku Ekspedisi Undangan'}
                 </span>
               </div>
@@ -432,107 +434,125 @@ export const SignatureVerificationView: React.FC<SignatureVerificationViewProps>
           </section>
         )}
 
-        {/* Attendance Statistics Box */}
-        <section aria-labelledby="stats-heading" className="bg-white dark:bg-[#072b2f] p-5 rounded-2xl border border-slate-200 dark:border-[#0f4950] shadow-sm space-y-3">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-[#0f4950] pb-2.5">
-            <h3 id="stats-heading" className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wide">
-              Rekapitulasi Kehadiran Peserta
+        {verifiedSignature?.document_type === 'invitation_letter' ? (
+          <section aria-labelledby="invitation-verify-heading" className="bg-white dark:bg-[#072b2f] p-5 rounded-2xl border border-slate-200 dark:border-[#0f4950] shadow-sm space-y-3">
+            <h3 id="invitation-verify-heading" className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wide border-b border-slate-200 dark:border-[#0f4950] pb-2.5">
+              Keabsahan Surat Undangan Resmi
             </h3>
-            <span className="text-xs font-mono font-bold text-teal-800 dark:text-teal-300">
-              {rate}% Kehadiran
-            </span>
-          </div>
+            <p className="text-xs text-slate-600 dark:text-teal-200 leading-relaxed">
+              Surat undangan kedinasan dengan nomor{' '}
+              <strong className="font-mono text-slate-900 dark:text-white">
+                {resolvedMeeting?.letter_number && resolvedMeeting.letter_number !== '-' ? resolvedMeeting.letter_number : '-'}
+              </strong>{' '}
+              telah disahkan oleh Kepala Sekolah untuk{' '}
+              <strong className="text-slate-900 dark:text-white">{total} guru/pegawai</strong> peserta undangan.
+            </p>
+          </section>
+        ) : (
+          <>
+            {/* Attendance Statistics Box */}
+            <section aria-labelledby="stats-heading" className="bg-white dark:bg-[#072b2f] p-5 rounded-2xl border border-slate-200 dark:border-[#0f4950] shadow-sm space-y-3">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-[#0f4950] pb-2.5">
+                <h3 id="stats-heading" className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wide">
+                  Rekapitulasi Kehadiran Peserta
+                </h3>
+                <span className="text-xs font-mono font-bold text-teal-800 dark:text-teal-300">
+                  {rate}% Kehadiran
+                </span>
+              </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-center text-xs">
-            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#031e21] border border-slate-200 dark:border-[#0f4950]">
-              <span className="text-[10px] text-slate-500 dark:text-teal-300/70 block uppercase font-bold">Total Pegawai</span>
-              <span className="text-base font-black text-slate-900 dark:text-white font-mono">{total}</span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
-              <span className="text-[10px] text-emerald-700 dark:text-emerald-300 block uppercase font-bold">Hadir Tepat</span>
-              <span className="text-base font-black text-emerald-800 dark:text-emerald-400 font-mono">{hadir}</span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
-              <span className="text-[10px] text-amber-700 dark:text-amber-300 block uppercase font-bold">Terlambat</span>
-              <span className="text-base font-black text-amber-800 dark:text-amber-400 font-mono">{terlambat}</span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
-              <span className="text-[10px] text-blue-700 dark:text-blue-300 block uppercase font-bold">Izin</span>
-              <span className="text-base font-black text-blue-800 dark:text-blue-400 font-mono">{izin}</span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800">
-              <span className="text-[10px] text-purple-700 dark:text-purple-300 block uppercase font-bold">Sakit</span>
-              <span className="text-base font-black text-purple-800 dark:text-purple-400 font-mono">{sakit}</span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">
-              <span className="text-[10px] text-rose-700 dark:text-rose-300 block uppercase font-bold">Tidak Hadir</span>
-              <span className="text-base font-black text-rose-800 dark:text-rose-400 font-mono">{tidakHadir}</span>
-            </div>
-          </div>
-        </section>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-center text-xs">
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#031e21] border border-slate-200 dark:border-[#0f4950]">
+                  <span className="text-[10px] text-slate-500 dark:text-teal-300/70 block uppercase font-bold">Total Pegawai</span>
+                  <span className="text-base font-black text-slate-900 dark:text-white font-mono">{total}</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
+                  <span className="text-[10px] text-emerald-700 dark:text-emerald-300 block uppercase font-bold">Hadir Tepat</span>
+                  <span className="text-base font-black text-emerald-800 dark:text-emerald-400 font-mono">{hadir}</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
+                  <span className="text-[10px] text-amber-700 dark:text-amber-300 block uppercase font-bold">Terlambat</span>
+                  <span className="text-base font-black text-amber-800 dark:text-amber-400 font-mono">{terlambat}</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
+                  <span className="text-[10px] text-blue-700 dark:text-blue-300 block uppercase font-bold">Izin</span>
+                  <span className="text-base font-black text-blue-800 dark:text-blue-400 font-mono">{izin}</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800">
+                  <span className="text-[10px] text-purple-700 dark:text-purple-300 block uppercase font-bold">Sakit</span>
+                  <span className="text-base font-black text-purple-800 dark:text-purple-400 font-mono">{sakit}</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">
+                  <span className="text-[10px] text-rose-700 dark:text-rose-300 block uppercase font-bold">Tidak Hadir</span>
+                  <span className="text-base font-black text-rose-800 dark:text-rose-400 font-mono">{tidakHadir}</span>
+                </div>
+              </div>
+            </section>
 
-        {/* ========================================================================= */}
-        {/* DAFTAR PEGAWAI TIDAK HADIR (TRANSPARANSI DATA PUBLIK)                     */}
-        {/* ========================================================================= */}
-        <section aria-labelledby="absent-heading" className="bg-white dark:bg-[#072b2f] p-5 rounded-2xl border border-rose-300 dark:border-rose-800/80 shadow-sm space-y-3">
-          <div className="flex items-center justify-between gap-2 border-b border-rose-200 dark:border-rose-900/60 pb-2.5">
-            <div className="flex items-center gap-2 text-rose-700 dark:text-rose-400">
-              <XCircle className="w-4 h-4" />
-              <h3 id="absent-heading" className="text-sm font-bold uppercase tracking-wide">
-                Daftar Pegawai Tidak Hadir:
-              </h3>
-            </div>
-            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700 font-mono">
-              {absentTeachers.length} Orang
-            </span>
-          </div>
+            {/* ========================================================================= */}
+            {/* DAFTAR PEGAWAI TIDAK HADIR (TRANSPARANSI DATA PUBLIK)                     */}
+            {/* ========================================================================= */}
+            <section aria-labelledby="absent-heading" className="bg-white dark:bg-[#072b2f] p-5 rounded-2xl border border-rose-300 dark:border-rose-800/80 shadow-sm space-y-3">
+              <div className="flex items-center justify-between gap-2 border-b border-rose-200 dark:border-rose-900/60 pb-2.5">
+                <div className="flex items-center gap-2 text-rose-700 dark:text-rose-400">
+                  <XCircle className="w-4 h-4" />
+                  <h3 id="absent-heading" className="text-sm font-bold uppercase tracking-wide">
+                    Daftar Pegawai Tidak Hadir:
+                  </h3>
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700 font-mono">
+                  {absentTeachers.length} Orang
+                </span>
+              </div>
 
-          <p className="text-[11px] text-slate-600 dark:text-teal-200/80">
-            Daftar pegawai yang tercatat tidak menghadiri kegiatan sesuai berita acara presensi resmi:
-          </p>
+              <p className="text-[11px] text-slate-600 dark:text-teal-200/80">
+                Daftar pegawai yang tercatat tidak menghadiri kegiatan sesuai berita acara presensi resmi:
+              </p>
 
-          {absentTeachers.length === 0 ? (
-            <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs text-center font-semibold">
-              ✓ Seluruh peserta hadir lengkap (Nihil Pegawai Tidak Hadir).
-            </div>
-          ) : (
-            <div className="overflow-x-auto max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-[#0f4950]">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-100 dark:bg-[#031e21] text-slate-700 dark:text-teal-200 font-bold sticky top-0 border-b border-slate-200 dark:border-[#0f4950]">
-                  <tr>
-                    <th className="py-2 px-2.5 w-10 text-center">No</th>
-                    <th className="py-2 px-3">Nama Pegawai</th>
-                    <th className="py-2 px-3">Jabatan / Mapel</th>
-                    <th className="py-2 px-3 text-center">Keterangan</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-[#0f4950]">
-                  {absentTeachers.map((item, idx) => (
-                    <tr key={item.teacher.id} className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
-                      <td className="py-2 px-2.5 text-center font-mono font-bold text-slate-500 dark:text-teal-300">
-                        {idx + 1}
-                      </td>
-                      <td className="py-2 px-3">
-                        <div className="font-bold text-slate-900 dark:text-white">{item.teacher.name}</div>
-                        <div className="text-[10px] text-slate-500 dark:text-teal-300/80 font-mono">
-                          NIY: {item.teacher.niy || item.teacher.nip || '-'}
-                        </div>
-                      </td>
-                      <td className="py-2 px-3 text-slate-700 dark:text-teal-200 text-[11px]">
-                        {item.teacher.role_title}
-                      </td>
-                      <td className="py-2 px-3 text-center">
-                        <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700">
-                          {item.notes}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+              {absentTeachers.length === 0 ? (
+                <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs text-center font-semibold">
+                  ✓ Seluruh peserta hadir lengkap (Nihil Pegawai Tidak Hadir).
+                </div>
+              ) : (
+                <div className="overflow-x-auto max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-[#0f4950]">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-100 dark:bg-[#031e21] text-slate-700 dark:text-teal-200 font-bold sticky top-0 border-b border-slate-200 dark:border-[#0f4950]">
+                      <tr>
+                        <th className="py-2 px-2.5 w-10 text-center">No</th>
+                        <th className="py-2 px-3">Nama Pegawai</th>
+                        <th className="py-2 px-3">Jabatan / Mapel</th>
+                        <th className="py-2 px-3 text-center">Keterangan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-[#0f4950]">
+                      {absentTeachers.map((item, idx) => (
+                        <tr key={item.teacher.id} className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
+                          <td className="py-2 px-2.5 text-center font-mono font-bold text-slate-500 dark:text-teal-300">
+                            {idx + 1}
+                          </td>
+                          <td className="py-2 px-3">
+                            <div className="font-bold text-slate-900 dark:text-white">{item.teacher.name}</div>
+                            <div className="text-[10px] text-slate-500 dark:text-teal-300/80 font-mono">
+                              NIY: {item.teacher.niy || item.teacher.nip || '-'}
+                            </div>
+                          </td>
+                          <td className="py-2 px-3 text-slate-700 dark:text-teal-200 text-[11px]">
+                            {item.teacher.role_title}
+                          </td>
+                          <td className="py-2 px-3 text-center">
+                            <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700">
+                              {item.notes}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </>
+        )}
 
         {/* Chain of Signatures (Alur Berjenjang Dokumen) */}
         <section aria-labelledby="chain-heading" className="bg-white dark:bg-[#072b2f] p-5 rounded-2xl border border-slate-200 dark:border-[#0f4950] shadow-sm space-y-3">
@@ -540,9 +560,17 @@ export const SignatureVerificationView: React.FC<SignatureVerificationViewProps>
             Rantai Tanda Tangan Elektronik Dokumen
           </h3>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div
+            className={`grid gap-3 ${
+              verifiedSignature?.document_type === 'invitation_letter'
+                ? 'grid-cols-1 max-w-sm'
+                : verifiedSignature?.document_type === 'expedition_book'
+                ? 'grid-cols-1 sm:grid-cols-2'
+                : 'grid-cols-1 sm:grid-cols-3'
+            }`}
+          >
             {signatures
-              .filter((s) => s.document_type === 'attendance_report')
+              .filter((s) => s.document_type === (verifiedSignature?.document_type || 'attendance_report'))
               .sort((a, b) => a.step_order - b.step_order)
               .map((s) => {
                 const isSigned = s.status === 'signed';

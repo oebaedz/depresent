@@ -656,6 +656,20 @@ export async function fetchMeetings(): Promise<Meeting[]> {
               }
             }
 
+            let letterMetaNum: string | undefined;
+            let letterMetaDate: string | undefined;
+            if (cleanNotes.includes('[LETTER_META:')) {
+              const metaMatch = cleanNotes.match(/\[LETTER_META:(.*?)\]/);
+              if (metaMatch && metaMatch[1]) {
+                try {
+                  const parsedMeta = JSON.parse(metaMatch[1]);
+                  if (parsedMeta?.letter_number) letterMetaNum = String(parsedMeta.letter_number);
+                  if (parsedMeta?.letter_date) letterMetaDate = String(parsedMeta.letter_date);
+                  cleanNotes = cleanNotes.replace(/\[LETTER_META:.*?\]/g, '').trim();
+                } catch {}
+              }
+            }
+
             return {
               id: row.id,
               title: row.title,
@@ -672,7 +686,8 @@ export async function fetchMeetings(): Promise<Meeting[]> {
               status: row.status || 'active',
               target_type: row.target_type || (invitedIds && invitedIds.length > 0 ? 'custom' : 'all'),
               invited_teacher_ids: invitedIds,
-              letter_number: row.letter_number || '-',
+              letter_number: row.letter_number && row.letter_number !== '-' ? row.letter_number : letterMetaNum || '-',
+              letter_date: row.letter_date || letterMetaDate || undefined,
               notes: cleanNotes,
               is_locked: Boolean(row.is_locked),
               locked_at: row.locked_at || undefined,
@@ -688,7 +703,7 @@ export async function fetchMeetings(): Promise<Meeting[]> {
           (async () => {
             try {
               const { error: seedErr } = await supabase.from('smp_meetings').upsert(localMeetings);
-              if (seedErr && (seedErr.message?.includes('invited_teacher_ids') || seedErr.message?.includes('target_type') || seedErr.message?.includes('letter_number') || seedErr.code === 'PGRST204')) {
+              if (seedErr && (seedErr.message?.includes('invited_teacher_ids') || seedErr.message?.includes('target_type') || seedErr.message?.includes('letter_number') || seedErr.message?.includes('letter_date') || seedErr.code === 'PGRST204')) {
                 const sanitized = localMeetings.map((m) => {
                   const copy: Record<string, any> = { ...m };
                   if (m.invited_teacher_ids && m.invited_teacher_ids.length > 0) {
@@ -697,6 +712,7 @@ export async function fetchMeetings(): Promise<Meeting[]> {
                   delete copy.invited_teacher_ids;
                   delete copy.target_type;
                   delete copy.letter_number;
+                  delete copy.letter_date;
                   return copy;
                 });
                 await supabase.from('smp_meetings').upsert(sanitized);
@@ -743,6 +759,20 @@ export async function fetchSingleMeeting(meetingId: string): Promise<Meeting | n
           }
         }
 
+        let letterMetaNum: string | undefined;
+        let letterMetaDate: string | undefined;
+        if (cleanNotes.includes('[LETTER_META:')) {
+          const metaMatch = cleanNotes.match(/\[LETTER_META:(.*?)\]/);
+          if (metaMatch && metaMatch[1]) {
+            try {
+              const parsedMeta = JSON.parse(metaMatch[1]);
+              if (parsedMeta?.letter_number) letterMetaNum = String(parsedMeta.letter_number);
+              if (parsedMeta?.letter_date) letterMetaDate = String(parsedMeta.letter_date);
+              cleanNotes = cleanNotes.replace(/\[LETTER_META:.*?\]/g, '').trim();
+            } catch {}
+          }
+        }
+
         const mapped: Meeting = {
           id: data.id,
           title: data.title,
@@ -759,7 +789,8 @@ export async function fetchSingleMeeting(meetingId: string): Promise<Meeting | n
           status: data.status || 'active',
           target_type: data.target_type || (invitedIds && invitedIds.length > 0 ? 'custom' : 'all'),
           invited_teacher_ids: invitedIds,
-          letter_number: data.letter_number || '-',
+          letter_number: data.letter_number && data.letter_number !== '-' ? data.letter_number : letterMetaNum || '-',
+          letter_date: data.letter_date || letterMetaDate || undefined,
           notes: cleanNotes,
           is_locked: Boolean(data.is_locked),
           locked_at: data.locked_at || undefined,
@@ -783,6 +814,7 @@ export async function saveMeeting(meeting: Meeting): Promise<Meeting> {
     start_time: (meeting.start_time || '08:00').slice(0, 5),
     end_time: (meeting.end_time || '11:00').slice(0, 5),
     letter_number: meeting.letter_number?.trim() || '-',
+    letter_date: meeting.letter_date?.trim() || undefined,
     is_locked: Boolean(meeting.is_locked),
     locked_at: meeting.locked_at || undefined,
   };
@@ -804,26 +836,41 @@ export async function saveMeeting(meeting: Meeting): Promise<Meeting> {
     try {
       const { error } = await supabase.from('smp_meetings').upsert(cleanMeeting);
       if (error) {
-        // If error indicates column invited_teacher_ids, target_type, letter_number, is_locked, or locked_at is missing in schema cache
+        // If error indicates column invited_teacher_ids, target_type, letter_number, letter_date, is_locked, or locked_at is missing in schema cache
         if (
           error.message?.includes('invited_teacher_ids') ||
           error.message?.includes('target_type') ||
           error.message?.includes('letter_number') ||
+          error.message?.includes('letter_date') ||
           error.message?.includes('is_locked') ||
           error.message?.includes('locked_at') ||
           error.code === 'PGRST204'
         ) {
           console.warn('Supabase smp_meetings table lacks new columns. Saving with compatibility fallback...');
           const fallbackPayload: Record<string, any> = { ...cleanMeeting };
+          let extraNotes = cleanMeeting.notes || '';
           if (cleanMeeting.invited_teacher_ids && cleanMeeting.invited_teacher_ids.length > 0) {
-            fallbackPayload.notes = `${cleanMeeting.notes || ''}\n[ATTENDEES_SYNC:${JSON.stringify(cleanMeeting.invited_teacher_ids)}]`.trim();
+            extraNotes = `${extraNotes}\n[ATTENDEES_SYNC:${JSON.stringify(cleanMeeting.invited_teacher_ids)}]`.trim();
           }
           delete fallbackPayload.invited_teacher_ids;
           if (error.message?.includes('target_type')) {
             delete fallbackPayload.target_type;
           }
-          if (error.message?.includes('letter_number')) {
+          const needsLetterMetaFallback =
+            error.message?.includes('letter_number') ||
+            error.message?.includes('letter_date') ||
+            error.code === 'PGRST204';
+          if (needsLetterMetaFallback && (cleanMeeting.letter_date || (cleanMeeting.letter_number && cleanMeeting.letter_number !== '-'))) {
+            extraNotes = `${extraNotes}\n[LETTER_META:${JSON.stringify({
+              letter_number: cleanMeeting.letter_number,
+              letter_date: cleanMeeting.letter_date,
+            })}]`.trim();
+          }
+          if (error.message?.includes('letter_number') || error.code === 'PGRST204') {
             delete fallbackPayload.letter_number;
+          }
+          if (error.message?.includes('letter_date') || error.code === 'PGRST204') {
+            delete fallbackPayload.letter_date;
           }
           if (error.message?.includes('is_locked')) {
             delete fallbackPayload.is_locked;
@@ -831,6 +878,7 @@ export async function saveMeeting(meeting: Meeting): Promise<Meeting> {
           if (error.message?.includes('locked_at')) {
             delete fallbackPayload.locked_at;
           }
+          fallbackPayload.notes = extraNotes;
 
           const { error: retryErr } = await supabase.from('smp_meetings').upsert(fallbackPayload);
           if (retryErr) {
@@ -1981,6 +2029,34 @@ export async function ensureMeetingSignatures(
     saveDocumentSignature(existingHeadSig).catch(() => {});
   }
 
+  // 3. Slot TTD Surat Undangan Resmi (1 Tahap: Kepala Sekolah)
+  const existingLetterHeadSig = existing.find(
+    (s) => s.document_type === 'invitation_letter' && s.signer_role === 'headmaster'
+  );
+  if (!existingLetterHeadSig) {
+    needed.push({
+      meeting_id: meeting.id,
+      document_type: 'invitation_letter',
+      signer_role: 'headmaster',
+      step_order: 1,
+      signer_name: headmasterName,
+      signer_niy: headmasterNiy,
+      signer_phone: headmasterPhone,
+      status: 'pending',
+    });
+  } else if (existingLetterHeadSig.status === 'pending') {
+    const needsRefresh =
+      existingLetterHeadSig.signer_name !== headmasterName ||
+      existingLetterHeadSig.signer_niy !== headmasterNiy ||
+      (!existingLetterHeadSig.signer_phone && Boolean(headmasterPhone));
+    if (needsRefresh) {
+      existingLetterHeadSig.signer_name = headmasterName;
+      existingLetterHeadSig.signer_niy = headmasterNiy;
+      existingLetterHeadSig.signer_phone = headmasterPhone || existingLetterHeadSig.signer_phone;
+      saveDocumentSignature(existingLetterHeadSig).catch(() => {});
+    }
+  }
+
   if (needed.length > 0) {
     const toSave: DocumentSignature[] = needed.map((item) => ({
       ...item,
@@ -2055,9 +2131,8 @@ export async function signDocumentStep(
     (s) => s.document_type === docType && s.step_order === target.step_order + 1
   );
 
-  // Jika ini adalah tahap pengesahan akhir dokumen Daftar Hadir Rapat (`attendance_report`):
-  // Otomatis kunci rapat (is_locked = true) dan selesaikan agenda agar data kehadiran & pengesahan berintegritas hukum.
-  // Pengesahan Buku Ekspedisi (`expedition_book`) TIDAK mengunci atau menyelesaikan rapat.
+  // Hanya pengesahan akhir dokumen Daftar Hadir Rapat (`attendance_report`) yang mengunci & menyelesaikan rapat.
+  // Pengesahan Buku Ekspedisi (`expedition_book`) dan Surat Undangan (`invitation_letter`) TIDAK mengunci rapat.
   const shouldLockAndCompleteMeeting = !nextSigner && docType === 'attendance_report';
   if (shouldLockAndCompleteMeeting) {
     const meetings = getCachedMeetings();
@@ -2079,6 +2154,8 @@ export async function signDocumentStep(
     message: `Dokumen berhasil disetujui dan disahkan secara elektronik. Kode Verifikasi: ${verificationCode}.${
       shouldLockAndCompleteMeeting
         ? ' Seluruh alur pengesahan daftar hadir telah selesai dan rapat otomatis terkunci resmi.'
+        : !nextSigner && docType === 'invitation_letter'
+        ? ' Surat undangan resmi telah disahkan dan QR Verifikasi Kepala Sekolah kini aktif.'
         : !nextSigner
         ? ' Seluruh alur pengesahan buku ekspedisi telah selesai.'
         : ''

@@ -43,6 +43,11 @@ import {
   getTeacherGroups,
   TeacherGroupType,
 } from '../lib/teacherGroups';
+import {
+  getCachedInvitationLetterDraft,
+  getDefaultLetterNumber,
+  saveInvitationLetterDraft,
+} from '../lib/invitationLetter';
 
 interface MeetingsViewProps {
   meetings: Meeting[];
@@ -117,25 +122,31 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
   const [attendeeRoleFilter, setAttendeeRoleFilter] = useState('all');
   const [attendeeGroupFilter, setAttendeeGroupFilter] = useState('all');
 
-  const [formData, setFormData] = useState<Omit<Meeting, 'id'>>({
-    title: '',
-    category: categories[0] || 'Rapat Dinas',
-    meeting_date: new Date().toISOString().split('T')[0],
-    start_time: '08:00',
-    end_time: '11:00',
-    room: rooms[0] || 'Aula Pertemuan Utama Yayasan',
-    leader_name: sortedTeachers[0]?.name || 'Drs. H. Bambang Sudarsono, M.Pd.',
-    leader_niy: sortedTeachers[0]?.niy || sortedTeachers[0]?.nip || 'YHB-1994-001',
-    secretary_name: sortedTeachers[1]?.name || 'Siti Rahmawati, S.Pd.',
-    secretary_niy: sortedTeachers[1]?.niy || sortedTeachers[1]?.nip || 'YHB-2008-028',
-    tolerance_minutes: 15,
-    status: 'active',
-    target_type: 'all',
-    invited_teacher_ids: sortedTeachers.map((t) => t.id),
-    notes: '',
+  const [formData, setFormData] = useState<Omit<Meeting, 'id'>>(() => {
+    const today = new Date().toISOString().split('T')[0];
+    return {
+      title: '',
+      category: categories[0] || 'Rapat Dinas',
+      meeting_date: today,
+      letter_number: getDefaultLetterNumber(today),
+      letter_date: today,
+      start_time: '08:00',
+      end_time: '11:00',
+      room: rooms[0] || 'Aula Pertemuan Utama Yayasan',
+      leader_name: sortedTeachers[0]?.name || 'Drs. H. Bambang Sudarsono, M.Pd.',
+      leader_niy: sortedTeachers[0]?.niy || sortedTeachers[0]?.nip || 'YHB-1994-001',
+      secretary_name: sortedTeachers[1]?.name || 'Siti Rahmawati, S.Pd.',
+      secretary_niy: sortedTeachers[1]?.niy || sortedTeachers[1]?.nip || 'YHB-2008-028',
+      tolerance_minutes: 15,
+      status: 'active',
+      target_type: 'all',
+      invited_teacher_ids: sortedTeachers.map((t) => t.id),
+      notes: '',
+    };
   });
 
   const handleOpenAdd = () => {
+    const today = new Date().toISOString().split('T')[0];
     setEditingMeeting(null);
     setFormError(null);
     setAttendeeSearch('');
@@ -146,7 +157,9 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
     setFormData({
       title: '',
       category: categories[0] || 'Rapat Dinas',
-      meeting_date: new Date().toISOString().split('T')[0],
+      meeting_date: today,
+      letter_number: getDefaultLetterNumber(today),
+      letter_date: today,
       start_time: '08:00',
       end_time: '11:00',
       room: rooms[0] || 'Aula Pertemuan Utama Yayasan',
@@ -164,6 +177,7 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
   };
 
   const handleOpenEdit = (m: Meeting) => {
+    const today = new Date().toISOString().split('T')[0];
     setEditingMeeting(m);
     setFormError(null);
     setAttendeeSearch('');
@@ -176,6 +190,11 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
       title: m.title,
       category: m.category,
       meeting_date: m.meeting_date,
+      letter_number:
+        m.letter_number && m.letter_number !== '-'
+          ? m.letter_number
+          : getDefaultLetterNumber(m.letter_date || m.meeting_date || today),
+      letter_date: m.letter_date || m.meeting_date || today,
       start_time: m.start_time,
       end_time: m.end_time,
       room: m.room,
@@ -245,10 +264,33 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
     const meetingToSave: Meeting = {
       id: editingMeeting ? editingMeeting.id : generateUUID(),
       ...formData,
+      letter_number: formData.letter_number?.trim() || getDefaultLetterNumber(formData.letter_date || formData.meeting_date),
+      letter_date: formData.letter_date || new Date().toISOString().split('T')[0],
     };
 
     try {
-      await saveMeeting(meetingToSave);
+      const savedMeeting = await saveMeeting(meetingToSave);
+
+      // Sinkronkan nomor & tanggal surat ke draft Surat Undangan jika sudah pernah dibuat
+      try {
+        const meetingTeachersList =
+          savedMeeting.target_type === 'custom' && savedMeeting.invited_teacher_ids?.length
+            ? teachers.filter((t) => t.is_active && savedMeeting.invited_teacher_ids!.includes(t.id))
+            : teachers.filter((t) => t.is_active);
+        const existingDraft = getCachedInvitationLetterDraft(
+          savedMeeting,
+          meetingTeachersList,
+          teachers,
+          savedMeeting.letter_date
+        );
+        await saveInvitationLetterDraft({
+          ...existingDraft,
+          letter_number: savedMeeting.letter_number || existingDraft.letter_number,
+          dispatch_date: savedMeeting.letter_date || existingDraft.dispatch_date,
+        });
+      } catch {
+        // abaikan jika sinkronisasi draft sekunder gagal
+      }
 
       // Ketika status rapat diset completed (selesai), otomatis ubah kehadiran yang belum hadir jadi Tidak Hadir
       if (meetingToSave.status === 'completed') {
@@ -447,6 +489,14 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
                 </h3>
 
                 <div className="space-y-1.5 text-xs text-slate-600 dark:text-teal-100/80">
+                  {m.letter_number && m.letter_number !== '-' && (
+                    <div className="flex items-center gap-2">
+                      <FileEdit className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                      <span className="font-mono text-[11px] font-semibold text-slate-800 dark:text-teal-200 truncate">
+                        No: {m.letter_number}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex items-center gap-2">
                     <Calendar className="w-3.5 h-3.5 text-slate-400 dark:text-teal-400 shrink-0" />
                     <span>{m.meeting_date}</span>
@@ -628,6 +678,53 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
                   placeholder="Contoh: Rapat Koordinasi Kurikulum & Disiplin Guru"
                   className="w-full px-3 py-2 border border-slate-300 dark:border-[#0f4950] rounded-lg bg-white dark:bg-[#031e21] text-slate-900 dark:text-white focus:ring-2 focus:ring-teal-600 focus:outline-hidden"
                 />
+              </div>
+
+              {/* Nomor Surat Dinas & Tanggal Dikeluarkan Surat (Satu sumber untuk Surat Undangan & Ekspedisi) */}
+              <div className="p-3 bg-slate-50 dark:bg-[#042024] rounded-xl border border-slate-200 dark:border-[#0f4950] space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold text-slate-700 dark:text-teal-100 mb-1">
+                      Nomor Surat Dinas *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.letter_number || ''}
+                      onChange={(e) => setFormData({ ...formData, letter_number: e.target.value })}
+                      placeholder="Contoh: 113/SMP.DWK/A-01/XII/2026"
+                      className="w-full px-3 py-2 border border-slate-300 dark:border-[#0f4950] rounded-lg bg-white dark:bg-[#031e21] text-slate-900 dark:text-white font-mono text-xs focus:ring-2 focus:ring-teal-600 focus:outline-hidden"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-teal-100 mb-1">
+                      Tanggal Surat *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={formData.letter_date || ''}
+                      onChange={(e) => {
+                        const nextDate = e.target.value;
+                        setFormData((prev) => {
+                          const shouldUpdateDefaultNum =
+                            !prev.letter_number || prev.letter_number.startsWith('???/');
+                          return {
+                            ...prev,
+                            letter_date: nextDate,
+                            letter_number: shouldUpdateDefaultNum
+                              ? getDefaultLetterNumber(nextDate || prev.meeting_date)
+                              : prev.letter_number,
+                          };
+                        });
+                      }}
+                      className="w-full px-3 py-2 border border-slate-300 dark:border-[#0f4950] rounded-lg bg-white dark:bg-[#031e21] text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-teal-600 focus:outline-hidden"
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-teal-200/70">
+                  Nomor dan tanggal surat ini otomatis menjadi acuan (read-only) pada menu Surat Undangan &amp; Buku Ekspedisi.
+                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -30,6 +30,7 @@ export interface Meeting {
   target_type?: 'all' | 'custom'; // 'all' = semua dewan guru, 'custom' = guru tertentu
   invited_teacher_ids?: string[]; // array ID guru yang diundang
   letter_number?: string; // Nomor Surat Dinas resmi untuk rapat ini
+  letter_date?: string; // YYYY-MM-DD Tanggal Dikeluarkan Surat
   notes?: string;
   is_locked?: boolean; // Rapat terkunci setelah disahkan secara resmi
   locked_at?: string; // Waktu ISO ketika rapat dikunci
@@ -142,16 +143,38 @@ export interface InvitationWithTeacher extends Invitation {
   teacher: Teacher;
 }
 
-export type DocumentType = 'attendance_report' | 'expedition_book';
+export type DocumentType = 'attendance_report' | 'expedition_book' | 'invitation_letter';
 export type SignerRole = 'secretary' | 'leader' | 'headmaster' | 'expedition_officer';
 export type SignatureStatus = 'pending' | 'signed' | 'rejected';
+
+export type InvitationRecipientMode = 'collective' | 'attached';
+
+export interface InvitationLetterDraft {
+  meeting_id: string;
+  letter_number: string;
+  dispatch_date: string;
+  recipient_mode: InvitationRecipientMode;
+  collective_recipient_label: string;
+  attached_recipient_label: string;
+  attachment_text: string;
+  subject_text: string;
+  opening_greeting: string;
+  opening_paragraph: string;
+  invitation_lead_paragraph: string;
+  time_display_mode: 'until_finish' | 'range';
+  sunday_label: 'AHAD' | 'MINGGU';
+  closing_paragraph: string;
+  closing_greeting: string;
+  footnote_note: string;
+  updated_at?: string;
+}
 
 export interface DocumentSignature {
   id: string;
   meeting_id: string;
   document_type: DocumentType;
   signer_role: SignerRole;
-  step_order: number; // 1 = Notulis, 2 = Pimpinan, 3 = Kepala Sekolah
+  step_order: number; // 1 = Notulis/Admin/Kepsek, 2 = Pimpinan/Kepsek, 3 = Kepala Sekolah
   signer_name: string;
   signer_niy: string;
   signer_phone?: string;

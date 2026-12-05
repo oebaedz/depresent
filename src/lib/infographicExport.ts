@@ -120,3 +120,61 @@ export async function captureElementAsPng(element: HTMLElement): Promise<Exporte
     restoreImages();
   }
 }
+
+/**
+ * Merender elemen DOM menjadi gambar JPEG terkompresi namun tajam (default 1.75x, quality 0.90)
+ * agar file PDF unduhan berukuran ringan (<1MB untuk 2 halaman A4) dengan tampilan tetap 100% identik.
+ */
+export async function captureElementAsJpeg(
+  element: HTMLElement,
+  options?: { pixelRatio?: number; quality?: number }
+): Promise<ExportedInfographic> {
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    try {
+      await Promise.race([
+        document.fonts.ready,
+        new Promise((resolve) => setTimeout(resolve, 800)),
+      ]);
+    } catch {
+      // Lanjutkan jika fonts.ready gagal
+    }
+  }
+
+  const restoreImages = await inlineExternalImages(element);
+
+  try {
+    const width = element.scrollWidth || element.offsetWidth || 720;
+    const height = element.scrollHeight || element.offsetHeight;
+
+    const baseOptions = {
+      pixelRatio: options?.pixelRatio ?? 1.75,
+      quality: options?.quality ?? 0.9,
+      backgroundColor: '#ffffff',
+      width,
+      height,
+      cacheBust: false,
+      style: {
+        margin: '0',
+        boxShadow: 'none',
+        transform: 'none',
+      },
+    };
+
+    let dataUrl: string;
+    try {
+      dataUrl = await htmlToImage.toJpeg(element, baseOptions);
+    } catch {
+      dataUrl = await htmlToImage.toJpeg(element, {
+        ...baseOptions,
+        skipFonts: true,
+      });
+    }
+
+    const base64 = dataUrl.replace(/^data:image\/[^;]+;base64,/, '');
+    const blob = dataUrlToBlob(dataUrl);
+
+    return { dataUrl, base64, blob };
+  } finally {
+    restoreImages();
+  }
+}

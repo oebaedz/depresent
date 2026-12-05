@@ -24,6 +24,7 @@ import {
 import {
   DocumentSignature,
   DocumentType,
+  InvitationLetterDraft,
   Meeting,
   SchoolProfile,
   SignerRole,
@@ -33,10 +34,15 @@ import {
 } from '../types';
 import {
   ensureMeetingSignatures,
-  fetchDocumentSignatures,
   signDocumentStep,
   getCachedInvitations,
 } from '../lib/storage';
+import {
+  fetchInvitationLetterDraftFromDb,
+  formatIndonesianDateLong,
+  formatIndonesianDay,
+  getCachedInvitationLetterDraft,
+} from '../lib/invitationLetter';
 import { invokeWahaNotification } from '../lib/waha';
 import { DigitalSignatureBadge } from './DigitalSignatureBadge';
 
@@ -114,7 +120,7 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
     loadSignatures();
   }, [currentMeeting?.id]);
 
-  // Calculate attendees & absent employees
+  // Invitations/active teachers resolved for this meeting
   const isCustomMeeting =
     currentMeeting &&
     currentMeeting.target_type === 'custom' &&
@@ -126,6 +132,23 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
       .filter((t) => t.is_active)
       .filter((t) => !isCustomMeeting || currentMeeting?.invited_teacher_ids?.includes(t.id));
   }, [teachers, currentMeeting, isCustomMeeting]);
+
+  const [letterDraft, setLetterDraft] = useState<InvitationLetterDraft | null>(() => {
+    return currentMeeting ? getCachedInvitationLetterDraft(currentMeeting, activeTeachers, teachers) : null;
+  });
+
+  useEffect(() => {
+    if (!currentMeeting || docParam !== 'invitation_letter') return;
+    let isMounted = true;
+    fetchInvitationLetterDraftFromDb(currentMeeting, activeTeachers, teachers)
+      .then((draft) => {
+        if (isMounted) setLetterDraft(draft);
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, [currentMeeting?.id, docParam, activeTeachers.length]);
 
   const meetingAttendances = useMemo(() => {
     if (!currentMeeting) return [];
@@ -279,6 +302,8 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
             const docTitle =
               docParam === 'expedition_book'
                 ? 'Buku Ekspedisi & Tanda Terima Undangan'
+                : docParam === 'invitation_letter'
+                ? 'Surat Undangan Kedinasan Resmi'
                 : 'Laporan Daftar Hadir Rapat';
 
             const approvalUrl = `${window.location.origin}${window.location.pathname}?sign=${currentMeeting.id}&role=${nextSig.signer_role}&doc=${docParam}`;
@@ -356,11 +381,15 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
           <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
             {docParam === 'expedition_book'
               ? 'Persetujuan & Pengesahan Buku Ekspedisi'
+              : docParam === 'invitation_letter'
+              ? 'Persetujuan & Pengesahan Surat Undangan'
               : 'Persetujuan & Pengesahan Dokumen Rapat'}
           </h1>
           <p className="text-xs text-slate-600 dark:text-teal-200/80 font-medium">
             {docParam === 'expedition_book'
               ? 'Pengesahan Elektronik Resmi Tanda Terima Surat Undangan & Konfirmasi Kehadiran'
+              : docParam === 'invitation_letter'
+              ? 'Pengesahan Elektronik Surat Undangan Resmi untuk Penerbitan QR Verifikasi Kepala Sekolah'
               : 'Pengesahan Elektronik Resmi Berjenjang dengan QR Verifikasi Otentik'}
           </p>
         </header>
@@ -369,10 +398,22 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
         <section aria-labelledby="stepper-heading" className="bg-white dark:bg-[#072b2f] border border-slate-200 dark:border-[#0f4950] rounded-2xl p-3.5 sm:p-4 shadow-sm">
           <h2 id="stepper-heading" className="sr-only">Alur Tanda Tangan Berjenjang</h2>
           <div className="text-[10px] uppercase tracking-wider font-bold text-slate-500 dark:text-teal-300/80 mb-2.5 text-center">
-            {docParam === 'expedition_book' ? 'Alur Pengesahan Buku Ekspedisi (2 Tahap):' : 'Alur Pengesahan Berjenjang (3 Tahap):'}
+            {docParam === 'expedition_book'
+              ? 'Alur Pengesahan Buku Ekspedisi (2 Tahap):'
+              : docParam === 'invitation_letter'
+              ? 'Alur Pengesahan Surat Undangan (1 Tahap):'
+              : 'Alur Pengesahan Berjenjang (3 Tahap):'}
           </div>
 
-          <div className={`grid gap-1.5 sm:gap-2 ${docParam === 'expedition_book' ? 'grid-cols-2' : 'grid-cols-3'}`}>
+          <div
+            className={`grid gap-1.5 sm:gap-2 ${
+              docParam === 'invitation_letter'
+                ? 'grid-cols-1 max-w-xs mx-auto'
+                : docParam === 'expedition_book'
+                ? 'grid-cols-2'
+                : 'grid-cols-3'
+            }`}
+          >
             {docSignatures.map((sig) => {
               const isCurrent = sig.signer_role === activeRole;
               const isComplete = sig.status === 'signed';
@@ -382,7 +423,7 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
                   : sig.signer_role === 'leader'
                   ? '2. Pimpinan'
                   : sig.signer_role === 'headmaster'
-                  ? (docParam === 'expedition_book' ? '2. Kepala' : '3. Kepala')
+                  ? (docParam === 'invitation_letter' ? '1. Kepala Sekolah' : docParam === 'expedition_book' ? '2. Kepala' : '3. Kepala')
                   : '1. Staf Admin';
 
               return (
@@ -458,7 +499,7 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
               </h2>
             </div>
             <span className="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 text-xs font-mono font-bold shrink-0">
-              {attendancePercentage}% Hadir
+              {docParam === 'invitation_letter' ? `${total} Terundang` : `${attendancePercentage}% Hadir`}
             </span>
           </div>
 
@@ -483,9 +524,104 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
         </section>
 
         {/* ========================================================================= */}
-        {/* KONTEN BERBEDA: LAPORAN RAPAT VS BUKU EKSPEDISI                           */}
+        {/* KONTEN BERBEDA: LAPORAN RAPAT VS BUKU EKSPEDISI VS SURAT UNDANGAN         */}
         {/* ========================================================================= */}
-        {docParam === 'attendance_report' ? (
+        {docParam === 'invitation_letter' ? (
+          <section aria-labelledby="letter-preview-heading" className="bg-white dark:bg-[#072b2f] border border-slate-200 dark:border-[#0f4950] rounded-2xl p-4 sm:p-5 shadow-sm space-y-3.5">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-[#0f4950] pb-2.5">
+              <div className="flex items-center gap-2 text-teal-800 dark:text-teal-300">
+                <FileCheck className="w-4 h-4 shrink-0" />
+                <h3 id="letter-preview-heading" className="text-xs sm:text-sm font-bold uppercase tracking-wide">
+                  Rincian Surat Undangan Dinas Resmi
+                </h3>
+              </div>
+              <span className="text-[11px] font-mono font-bold text-slate-600 dark:text-teal-300">
+                {letterDraft?.recipient_mode === 'attached' ? 'Mode Terlampir' : 'Mode Kolektif'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs bg-slate-50 dark:bg-[#031e21] p-3.5 rounded-xl border border-slate-200 dark:border-[#0f4950]">
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-teal-400 block">Nomor Surat</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white">
+                  {letterDraft?.letter_number || currentMeeting?.letter_number || '-'}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-teal-400 block">Lampiran &amp; Perihal</span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {letterDraft?.attachment_text || '-----0-----'} · {letterDraft?.subject_text || 'UNDANGAN'}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-teal-400 block">Kepada Yth.</span>
+                <span className="font-bold text-teal-800 dark:text-teal-300">
+                  {letterDraft?.recipient_mode === 'attached'
+                    ? (letterDraft.attached_recipient_label || 'Dewan Guru Terlampir')
+                    : (letterDraft?.collective_recipient_label || 'Seluruh Dewan Guru')}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-teal-400 block">Tanggal Surat</span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {schoolProfile.city || 'Kraksaan'}, {formatIndonesianDateLong(letterDraft?.dispatch_date)}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#031e21] border border-slate-200 dark:border-[#0f4950] text-xs space-y-2 text-slate-700 dark:text-teal-100 leading-relaxed">
+              <p className="italic font-semibold">{letterDraft?.opening_greeting}</p>
+              <p>{letterDraft?.opening_paragraph}</p>
+              <p>{letterDraft?.invitation_lead_paragraph}</p>
+              <div className="pl-3 border-l border-slate-300 dark:border-teal-700 font-medium space-y-0.5 text-slate-900 dark:text-white">
+                <div>Hari: <strong>{formatIndonesianDay(currentMeeting?.meeting_date, letterDraft?.sunday_label || 'AHAD')}</strong></div>
+                <div>Tanggal: {formatIndonesianDateLong(currentMeeting?.meeting_date)}</div>
+                <div>
+                  Waktu:{' '}
+                  {letterDraft?.time_display_mode === 'range'
+                    ? `${(currentMeeting?.start_time || '').slice(0, 5).replace(':', '.')} - ${(currentMeeting?.end_time || '').slice(0, 5).replace(':', '.')} WIB`
+                    : `${(currentMeeting?.start_time || '').slice(0, 5).replace(':', '.')} WIB – selesai`}
+                </div>
+                <div>Agenda: <strong>{currentMeeting?.title}</strong></div>
+                <div>Tempat: {currentMeeting?.room}</div>
+              </div>
+              {letterDraft?.footnote_note?.trim() && (
+                <p className="text-[11px] text-slate-600 dark:text-teal-300 pt-1 border-t border-slate-200 dark:border-[#0f4950]">
+                  <span className="font-semibold">Keterangan:</span> {letterDraft.footnote_note}
+                </p>
+              )}
+            </div>
+
+            {letterDraft?.recipient_mode === 'attached' && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-teal-200">
+                  <span>Daftar Guru Terlampir (Halaman 2)</span>
+                  <span className="font-mono">{activeTeachers.length} Orang</span>
+                </div>
+                <div className="overflow-x-auto max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-[#0f4950]">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-100 dark:bg-[#031e21] text-slate-700 dark:text-teal-200 font-bold sticky top-0 border-b border-slate-200 dark:border-[#0f4950]">
+                      <tr>
+                        <th className="py-1.5 px-2 w-8 text-center">No</th>
+                        <th className="py-1.5 px-2.5">Nama Pegawai</th>
+                        <th className="py-1.5 px-2.5">Jabatan / Mapel</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-[#0f4950]">
+                      {activeTeachers.map((t, idx) => (
+                        <tr key={t.id}>
+                          <td className="py-1.5 px-2 text-center font-mono text-slate-500">{idx + 1}</td>
+                          <td className="py-1.5 px-2.5 font-semibold text-slate-900 dark:text-white">{t.name}</td>
+                          <td className="py-1.5 px-2.5 text-slate-600 dark:text-teal-200">{t.role_title}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </section>
+        ) : docParam === 'attendance_report' ? (
           /* 1. LAPORAN RAPAT: DAFTAR PEGAWAI TIDAK HADIR (SAKIT, IZIN, ALPA) */
           <section aria-labelledby="report-absent-heading" className="bg-white dark:bg-[#072b2f] border-2 border-rose-300 dark:border-rose-900/80 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
             <div className="flex items-center justify-between gap-2 border-b border-rose-200 dark:border-rose-900/60 pb-2">
@@ -773,6 +909,8 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
                 <div className="p-3 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-[#031e21] border border-slate-200 dark:border-[#0f4950] text-xs text-slate-700 dark:text-teal-200 leading-relaxed">
                   {docParam === 'expedition_book'
                     ? 'Dengan mengklik tombol di bawah ini, saya menyatakan telah memeriksa dan menyetujui seluruh data tanda terima surat undangan dan buku ekspedisi rapat ini secara sah.'
+                    : docParam === 'invitation_letter'
+                    ? 'Dengan mengklik tombol di bawah ini, saya selaku Kepala Sekolah menyetujui penerbitan Surat Undangan Resmi ini dan mengaktifkan QR Verifikasi Kepala Sekolah.'
                     : 'Dengan mengklik tombol di bawah ini, saya menyatakan telah memeriksa dan menyetujui seluruh data kehadiran dan berita acara rapat ini secara sah.'}
                   <span className="block mt-1 text-teal-800 dark:text-teal-300 font-semibold">
                     ✓ Pengesahan ini otomatis menerbitkan QR Code Verifikasi Kedinasan resmi yang dapat dipindai publik.

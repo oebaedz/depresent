@@ -310,6 +310,7 @@ export const SupabaseModal: React.FC<SupabaseModalProps> = ({ isOpen, onClose, o
               ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS target_type TEXT DEFAULT 'all';<br />
               ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS invited_teacher_ids JSONB DEFAULT '[]'::jsonb;<br />
               ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS letter_number TEXT DEFAULT '-';<br />
+              ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS letter_date TEXT DEFAULT '';<br />
               ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS is_locked BOOLEAN DEFAULT false;<br />
               ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS locked_at TIMESTAMPTZ;
             </div>
@@ -354,6 +355,7 @@ export const SupabaseModal: React.FC<SupabaseModalProps> = ({ isOpen, onClose, o
             </p>
             <div className="rounded-lg bg-sky-950/90 p-2 text-sky-100 font-mono text-[11px] select-all">
               ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS letter_number TEXT DEFAULT '-';<br />
+              ALTER TABLE smp_meetings ADD COLUMN IF NOT EXISTS letter_date TEXT DEFAULT '';<br />
               ALTER TABLE smp_invitations ADD COLUMN IF NOT EXISTS letter_number TEXT DEFAULT '-';
             </div>
           </div>
