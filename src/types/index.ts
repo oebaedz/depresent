@@ -184,3 +184,58 @@ export interface DocumentSignature {
   rejection_notes?: string;
   created_at: string;
 }
+
+export interface DiscussionTable {
+  id: string;
+  title?: string;
+  headers: string[];
+  rows: string[][];
+}
+
+export interface DiscussionSubNode {
+  id: string;
+  title: string;
+  notes?: string;
+  tables?: DiscussionTable[];
+  children?: DiscussionSubNode[];
+}
+
+export interface DiscussionItem {
+  id: string;
+  topic: string;
+  summary: string;
+  presenter?: string;
+  tables?: DiscussionTable[];
+  sub_items?: DiscussionSubNode[];
+}
+
+export type ActionItemStatus = 'pending' | 'in_progress' | 'done';
+
+export interface ActionItem {
+  id: string;
+  task: string;
+  pic_teacher_id?: string;
+  pic_name: string;
+  due_date: string;
+  status: ActionItemStatus;
+}
+
+export interface DocumentationPhoto {
+  id: string;
+  data_url: string;
+  caption: string;
+  uploaded_at: string;
+}
+
+export interface MeetingMinutes {
+  meeting_id: string;
+  minutes_number: string;
+  opening_notes: string;
+  discussion_items: DiscussionItem[];
+  decisions: string[];
+  action_items: ActionItem[];
+  documentation_photos: DocumentationPhoto[];
+  closing_notes: string;
+  updated_at?: string;
+}
+

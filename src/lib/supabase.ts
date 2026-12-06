@@ -345,6 +345,19 @@ CREATE TABLE IF NOT EXISTS smp_message_templates (
   updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
+-- 8. TABEL NOTULENSI RAPAT & BERITA ACARA KEGIATAN (smp_meeting_minutes)
+CREATE TABLE IF NOT EXISTS smp_meeting_minutes (
+  meeting_id UUID PRIMARY KEY REFERENCES smp_meetings(id) ON DELETE CASCADE,
+  minutes_number TEXT DEFAULT '',
+  opening_notes TEXT DEFAULT '',
+  discussion_items JSONB DEFAULT '[]'::jsonb,
+  decisions JSONB DEFAULT '[]'::jsonb,
+  action_items JSONB DEFAULT '[]'::jsonb,
+  documentation_photos JSONB DEFAULT '[]'::jsonb,
+  closing_notes TEXT DEFAULT '',
+  updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
 -- AKTIFKAN ROW LEVEL SECURITY (RLS) & BERIKAN IZIN AKSES ANONYMOUS LENGKAP
 ALTER TABLE smp_school_profile ENABLE ROW LEVEL SECURITY;
 ALTER TABLE smp_teachers ENABLE ROW LEVEL SECURITY;
@@ -353,6 +366,7 @@ ALTER TABLE smp_attendances ENABLE ROW LEVEL SECURITY;
 ALTER TABLE smp_invitations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE smp_document_signatures ENABLE ROW LEVEL SECURITY;
 ALTER TABLE smp_message_templates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE smp_meeting_minutes ENABLE ROW LEVEL SECURITY;
 
 -- Berikan izin akses penuh ke schema public untuk peranan anon & authenticated
 GRANT ALL ON TABLE smp_school_profile TO anon, authenticated;
@@ -362,6 +376,7 @@ GRANT ALL ON TABLE smp_attendances TO anon, authenticated;
 GRANT ALL ON TABLE smp_invitations TO anon, authenticated;
 GRANT ALL ON TABLE smp_document_signatures TO anon, authenticated;
 GRANT ALL ON TABLE smp_message_templates TO anon, authenticated;
+GRANT ALL ON TABLE smp_meeting_minutes TO anon, authenticated;
 
 -- Kebijakan RLS Akses Penuh (Supabase Client Applet)
 DROP POLICY IF EXISTS "Public All smp_school_profile" ON smp_school_profile;
@@ -384,6 +399,9 @@ CREATE POLICY "Public All smp_document_signatures" ON smp_document_signatures FO
 
 DROP POLICY IF EXISTS "Public All smp_message_templates" ON smp_message_templates;
 CREATE POLICY "Public All smp_message_templates" ON smp_message_templates FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Public All smp_meeting_minutes" ON smp_meeting_minutes;
+CREATE POLICY "Public All smp_meeting_minutes" ON smp_meeting_minutes FOR ALL USING (true) WITH CHECK (true);
 `;
 
 
@@ -523,5 +541,30 @@ ADD COLUMN IF NOT EXISTS waha_groups JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE smp_school_profile
 ADD COLUMN IF NOT EXISTS auto_reminder_config JSONB DEFAULT '{}'::jsonb;
 `;
+
+export const SUPABASE_SQL_MEETING_MINUTES = `-- ============================================================
+-- TABEL NOTULENSI RAPAT & BERITA ACARA KEGIATAN (smp_meeting_minutes)
+-- Jalankan skrip ini di SQL Editor Supabase untuk menyimpan notula,
+-- poin keputusan, tabel tindak lanjut, dan foto dokumentasi di cloud:
+-- ============================================================
+CREATE TABLE IF NOT EXISTS smp_meeting_minutes (
+  meeting_id UUID PRIMARY KEY REFERENCES smp_meetings(id) ON DELETE CASCADE,
+  minutes_number TEXT DEFAULT '',
+  opening_notes TEXT DEFAULT '',
+  discussion_items JSONB DEFAULT '[]'::jsonb,
+  decisions JSONB DEFAULT '[]'::jsonb,
+  action_items JSONB DEFAULT '[]'::jsonb,
+  documentation_photos JSONB DEFAULT '[]'::jsonb,
+  closing_notes TEXT DEFAULT '',
+  updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+ALTER TABLE smp_meeting_minutes ENABLE ROW LEVEL SECURITY;
+GRANT ALL ON TABLE smp_meeting_minutes TO anon, authenticated;
+
+DROP POLICY IF EXISTS "Public All smp_meeting_minutes" ON smp_meeting_minutes;
+CREATE POLICY "Public All smp_meeting_minutes" ON smp_meeting_minutes FOR ALL USING (true) WITH CHECK (true);
+`;
+
 
 

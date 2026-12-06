@@ -22,10 +22,17 @@ import {
   Attendance,
   DocumentSignature,
   Meeting,
+  MeetingMinutes,
   SchoolProfile,
   Teacher,
 } from '../types';
 import { fetchDocumentSignatures, getCachedDocumentSignatures } from '../lib/storage';
+import {
+  fetchMeetingMinutesFromDb,
+  formatBeritaAcaraOpeningNarrative,
+  getActionItemStatusLabel,
+  getCachedMeetingMinutes,
+} from '../lib/meetingMinutes';
 import { sortTeachersStructuralFirst } from '../lib/teacherGroups';
 import { getRootBaseUrl } from '../lib/router';
 
@@ -93,7 +100,11 @@ export const SignatureVerificationView: React.FC<SignatureVerificationViewProps>
     return meetings[0];
   }, [meetings, meetingId, verificationCode]);
 
-  // Load signatures
+  const [minutes, setMinutes] = useState<MeetingMinutes | null>(() =>
+    resolvedMeeting ? getCachedMeetingMinutes(resolvedMeeting) : null
+  );
+
+  // Load signatures & meeting minutes
   useEffect(() => {
     let isMounted = true;
     const targetMeetingId = resolvedMeeting?.id || meetingId;
@@ -113,6 +124,15 @@ export const SignatureVerificationView: React.FC<SignatureVerificationViewProps>
         });
     } else {
       setIsLoading(false);
+    }
+
+    if (resolvedMeeting) {
+      setMinutes(getCachedMeetingMinutes(resolvedMeeting));
+      fetchMeetingMinutesFromDb(resolvedMeeting)
+        .then((loaded) => {
+          if (isMounted) setMinutes(loaded);
+        })
+        .catch(() => {});
     }
 
     return () => {
@@ -366,7 +386,7 @@ export const SignatureVerificationView: React.FC<SignatureVerificationViewProps>
                 </span>
                 <span className="text-[11px] text-slate-500 dark:text-teal-400 block">
                   {verifiedSignature?.document_type === 'attendance_report'
-                    ? 'Laporan Daftar Hadir Rapat'
+                    ? 'Berita Acara, Notulensi & Daftar Hadir Rapat'
                     : verifiedSignature?.document_type === 'invitation_letter'
                     ? 'Surat Undangan Kedinasan Resmi'
                     : 'Buku Ekspedisi Undangan'}
@@ -552,6 +572,88 @@ export const SignatureVerificationView: React.FC<SignatureVerificationViewProps>
                 </div>
               )}
             </section>
+
+            {/* Berita Acara & Pokok Keputusan / Tindak Lanjut */}
+            {(verifiedSignature?.document_type === 'attendance_report' || !verifiedSignature) &&
+              resolvedMeeting && (
+                <section aria-labelledby="verify-ba-heading" className="bg-white dark:bg-[#072b2f] p-5 rounded-2xl border border-slate-200 dark:border-[#0f4950] shadow-sm space-y-3.5">
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-[#0f4950] pb-2.5">
+                    <h3 id="verify-ba-heading" className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wide">
+                      Berita Acara &amp; Ringkasan Notulensi
+                    </h3>
+                    {minutes?.minutes_number && (
+                      <span className="text-xs font-mono font-bold text-teal-700 dark:text-teal-300">
+                        {minutes.minutes_number}
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="text-xs text-slate-700 dark:text-teal-100 leading-relaxed bg-slate-50 dark:bg-[#031e21] p-3 rounded-xl border border-slate-200 dark:border-[#0f4950]">
+                    {formatBeritaAcaraOpeningNarrative(resolvedMeeting, schoolProfile)}
+                  </p>
+
+                  {minutes && minutes.decisions.filter((d) => d.trim()).length > 0 && (
+                    <div className="space-y-1.5 text-xs">
+                      <h4 className="font-bold text-slate-900 dark:text-white text-[11px] uppercase tracking-wide">
+                        Pokok Keputusan Rapat:
+                      </h4>
+                      <ol className="list-decimal pl-5 space-y-1 text-slate-700 dark:text-teal-100">
+                        {minutes.decisions.filter((d) => d.trim()).map((dec, idx) => (
+                          <li key={idx}>{dec}</li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+
+                  {minutes && minutes.action_items.filter((a) => a.task.trim()).length > 0 && (
+                    <div className="space-y-1.5 text-xs">
+                      <h4 className="font-bold text-slate-900 dark:text-white text-[11px] uppercase tracking-wide">
+                        Rencana Tindak Lanjut (PIC &amp; Tenggat):
+                      </h4>
+                      <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-[#0f4950]">
+                        <table className="w-full text-[11px] text-left">
+                          <thead className="bg-slate-100 dark:bg-[#031e21] text-slate-700 dark:text-teal-200 font-bold border-b border-slate-200 dark:border-[#0f4950]">
+                            <tr>
+                              <th className="py-1.5 px-2.5">Uraian Tugas</th>
+                              <th className="py-1.5 px-2.5">PIC</th>
+                              <th className="py-1.5 px-2.5 text-center">Tenggat</th>
+                              <th className="py-1.5 px-2.5 text-center">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200 dark:divide-[#0f4950]">
+                            {minutes.action_items.filter((a) => a.task.trim()).map((item) => (
+                              <tr key={item.id}>
+                                <td className="py-1.5 px-2.5 text-slate-900 dark:text-white">{item.task}</td>
+                                <td className="py-1.5 px-2.5 font-semibold text-teal-800 dark:text-teal-300">{item.pic_name || '-'}</td>
+                                <td className="py-1.5 px-2.5 text-center font-mono text-slate-600 dark:text-teal-200">{item.due_date || '-'}</td>
+                                <td className="py-1.5 px-2.5 text-center font-semibold">{getActionItemStatusLabel(item.status)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {minutes && minutes.documentation_photos.length > 0 && (
+                    <div className="space-y-1.5 text-xs">
+                      <h4 className="font-bold text-slate-900 dark:text-white text-[11px] uppercase tracking-wide">
+                        Lampiran Foto Dokumentasi ({minutes.documentation_photos.length}):
+                      </h4>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {minutes.documentation_photos.map((photo, idx) => (
+                          <div key={photo.id} className="rounded-lg border border-slate-200 dark:border-[#0f4950] overflow-hidden bg-slate-50 dark:bg-[#031e21]">
+                            <img src={photo.data_url} alt={photo.caption || `Foto ${idx + 1}`} referrerPolicy="no-referrer" className="w-full h-24 object-cover" />
+                            <div className="p-1.5 text-[10px] text-slate-700 dark:text-teal-200 truncate">
+                              {photo.caption || `Dokumentasi ${idx + 1}`}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
           </>
         )}
 

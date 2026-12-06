@@ -5,6 +5,7 @@ export type ActiveTab =
   | 'meetings'
   | 'letters'
   | 'invitations'
+  | 'minutes'
   | 'teachers'
   | 'reports'
   | 'profile';
@@ -16,6 +17,7 @@ export const TAB_PATHS: Record<ActiveTab, string> = {
   meetings: '/agenda',
   letters: '/surat-undangan',
   invitations: '/ekspedisi',
+  minutes: '/notulensi',
   teachers: '/guru',
   reports: '/laporan',
   profile: '/profil',
@@ -28,8 +30,9 @@ export const TAB_TITLES: Record<ActiveTab, string> = {
   meetings: 'Agenda Rapat',
   letters: 'Surat Undangan Resmi',
   invitations: 'Buku Ekspedisi & RSVP',
+  minutes: 'Notulensi Rapat',
   teachers: 'Data Guru & ID Card',
-  reports: 'Laporan Resmi',
+  reports: 'Laporan Resmi & Berita Acara',
   profile: 'Profil Sekolah',
 };
 
@@ -39,6 +42,7 @@ export const MEETING_AWARE_TABS = new Set<ActiveTab>([
   'projector',
   'letters',
   'invitations',
+  'minutes',
   'reports',
 ]);
 
@@ -50,6 +54,7 @@ const PATH_TO_TAB: Record<string, ActiveTab> = {
   '/agenda': 'meetings',
   '/surat-undangan': 'letters',
   '/ekspedisi': 'invitations',
+  '/notulensi': 'minutes',
   '/guru': 'teachers',
   '/laporan': 'reports',
   '/profil': 'profile',

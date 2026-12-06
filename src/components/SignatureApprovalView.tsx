@@ -26,6 +26,7 @@ import {
   DocumentType,
   InvitationLetterDraft,
   Meeting,
+  MeetingMinutes,
   SchoolProfile,
   SignerRole,
   Teacher,
@@ -43,6 +44,12 @@ import {
   formatIndonesianDay,
   getCachedInvitationLetterDraft,
 } from '../lib/invitationLetter';
+import {
+  fetchMeetingMinutesFromDb,
+  formatBeritaAcaraOpeningNarrative,
+  getActionItemStatusLabel,
+  getCachedMeetingMinutes,
+} from '../lib/meetingMinutes';
 import { buildRootPublicUrl, getRootBaseUrl } from '../lib/router';
 import { invokeWahaNotification } from '../lib/waha';
 import { DigitalSignatureBadge } from './DigitalSignatureBadge';
@@ -150,6 +157,24 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
       isMounted = false;
     };
   }, [currentMeeting?.id, docParam, activeTeachers.length]);
+
+  const [minutes, setMinutes] = useState<MeetingMinutes | null>(() =>
+    currentMeeting && docParam === 'attendance_report' ? getCachedMeetingMinutes(currentMeeting) : null
+  );
+
+  useEffect(() => {
+    if (!currentMeeting || docParam !== 'attendance_report') return;
+    let isMounted = true;
+    setMinutes(getCachedMeetingMinutes(currentMeeting));
+    fetchMeetingMinutesFromDb(currentMeeting)
+      .then((loaded) => {
+        if (isMounted) setMinutes(loaded);
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, [currentMeeting?.id, docParam]);
 
   const meetingAttendances = useMemo(() => {
     if (!currentMeeting) return [];
@@ -625,85 +650,171 @@ export const SignatureApprovalView: React.FC<SignatureApprovalViewProps> = ({
             )}
           </section>
         ) : docParam === 'attendance_report' ? (
-          /* 1. LAPORAN RAPAT: DAFTAR PEGAWAI TIDAK HADIR (SAKIT, IZIN, ALPA) */
-          <section aria-labelledby="report-absent-heading" className="bg-white dark:bg-[#072b2f] border-2 border-rose-300 dark:border-rose-900/80 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
-            <div className="flex items-center justify-between gap-2 border-b border-rose-200 dark:border-rose-900/60 pb-2">
-              <div className="flex items-center gap-2 text-rose-700 dark:text-rose-400">
-                <XCircle className="w-4 h-4 shrink-0" />
-                <h3 id="report-absent-heading" className="text-xs sm:text-sm font-bold uppercase tracking-wide">
-                  Daftar Pegawai Tidak Hadir (Sakit, Izin, Alpa)
-                </h3>
-              </div>
-              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700 font-mono">
-                {reportAbsentTeachers.length} Orang
-              </span>
-            </div>
+          <>
+            {/* 1A. RINGKASAN BERITA ACARA & NOTULENSI RAPAT */}
+            {currentMeeting && (
+              <section aria-labelledby="ba-minutes-heading" className="bg-white dark:bg-[#072b2f] border border-slate-200 dark:border-[#0f4950] rounded-2xl p-4 sm:p-5 shadow-sm space-y-3.5">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-[#0f4950] pb-2">
+                  <div className="flex items-center gap-2 text-teal-800 dark:text-teal-300">
+                    <FileCheck className="w-4 h-4 shrink-0" />
+                    <h3 id="ba-minutes-heading" className="text-xs sm:text-sm font-bold uppercase tracking-wide">
+                      Berita Acara &amp; Ringkasan Notulensi
+                    </h3>
+                  </div>
+                  {minutes?.minutes_number && (
+                    <span className="text-[11px] font-mono font-bold text-slate-600 dark:text-teal-300">
+                      {minutes.minutes_number}
+                    </span>
+                  )}
+                </div>
 
-            <p className="text-[11px] text-slate-600 dark:text-teal-200/80">
-              Rincian seluruh pegawai yang berstatus sakit, izin, atau tidak hadir (alpa) pada rapat dinas ini:
-            </p>
+                <p className="text-xs text-slate-700 dark:text-teal-100 leading-relaxed bg-slate-50 dark:bg-[#031e21] p-3 rounded-xl border border-slate-200 dark:border-[#0f4950]">
+                  {formatBeritaAcaraOpeningNarrative(currentMeeting, schoolProfile)}
+                </p>
 
-            {reportAbsentTeachers.length === 0 ? (
-              <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs text-center font-bold">
-                ✓ Seluruh peserta hadir lengkap (Nihil Pegawai Sakit, Izin, atau Alpa).
-              </div>
-            ) : (
-              <div className="overflow-x-auto max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-[#0f4950]">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-100 dark:bg-[#031e21] text-slate-700 dark:text-teal-200 font-bold sticky top-0 border-b border-slate-200 dark:border-[#0f4950]">
-                    <tr>
-                      <th className="py-2 px-2 w-8 text-center">No</th>
-                      <th className="py-2 px-2.5">Nama Pegawai</th>
-                      <th className="py-2 px-2.5 text-center w-28">Status</th>
-                      <th className="py-2 px-2.5">Keterangan</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-[#0f4950]">
-                    {reportAbsentTeachers.map((item, idx) => (
-                      <tr key={item.teacher.id} className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
-                        <td className="py-2 px-2 text-center font-mono font-bold text-slate-500 dark:text-teal-300">
-                          {idx + 1}
-                        </td>
-                        <td className="py-2 px-2.5">
-                          <div className="font-bold text-slate-900 dark:text-white leading-tight">{item.teacher.name}</div>
-                          <div className="text-[9.5px] text-slate-500 dark:text-teal-300/80 font-mono">
-                            NIY: {item.teacher.niy || item.teacher.nip || '-'} • {item.teacher.role_title}
+                {minutes && minutes.decisions.filter((d) => d.trim()).length > 0 && (
+                  <div className="space-y-1.5 text-xs">
+                    <h4 className="font-bold text-slate-900 dark:text-white text-[11px] uppercase tracking-wide">
+                      Pokok Keputusan Rapat:
+                    </h4>
+                    <ol className="list-decimal pl-5 space-y-1 text-slate-700 dark:text-teal-100">
+                      {minutes.decisions.filter((d) => d.trim()).map((dec, idx) => (
+                        <li key={idx}>{dec}</li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+
+                {minutes && minutes.action_items.filter((a) => a.task.trim()).length > 0 && (
+                  <div className="space-y-1.5 text-xs">
+                    <h4 className="font-bold text-slate-900 dark:text-white text-[11px] uppercase tracking-wide">
+                      Tindak Lanjut (PIC &amp; Tenggat):
+                    </h4>
+                    <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-[#0f4950]">
+                      <table className="w-full text-[11px] text-left">
+                        <thead className="bg-slate-100 dark:bg-[#031e21] text-slate-700 dark:text-teal-200 font-bold border-b border-slate-200 dark:border-[#0f4950]">
+                          <tr>
+                            <th className="py-1.5 px-2.5">Uraian Tugas</th>
+                            <th className="py-1.5 px-2.5">PIC</th>
+                            <th className="py-1.5 px-2.5 text-center">Tenggat</th>
+                            <th className="py-1.5 px-2.5 text-center">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 dark:divide-[#0f4950]">
+                          {minutes.action_items.filter((a) => a.task.trim()).map((item) => (
+                            <tr key={item.id}>
+                              <td className="py-1.5 px-2.5 text-slate-900 dark:text-white">{item.task}</td>
+                              <td className="py-1.5 px-2.5 font-semibold text-teal-800 dark:text-teal-300">{item.pic_name || '-'}</td>
+                              <td className="py-1.5 px-2.5 text-center font-mono text-slate-600 dark:text-teal-200">{item.due_date || '-'}</td>
+                              <td className="py-1.5 px-2.5 text-center font-semibold">{getActionItemStatusLabel(item.status)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {minutes && minutes.documentation_photos.length > 0 && (
+                  <div className="space-y-1.5 text-xs">
+                    <h4 className="font-bold text-slate-900 dark:text-white text-[11px] uppercase tracking-wide">
+                      Lampiran Foto Dokumentasi ({minutes.documentation_photos.length}):
+                    </h4>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {minutes.documentation_photos.map((photo, idx) => (
+                        <div key={photo.id} className="rounded-lg border border-slate-200 dark:border-[#0f4950] overflow-hidden bg-slate-50 dark:bg-[#031e21]">
+                          <img src={photo.data_url} alt={photo.caption || `Foto ${idx + 1}`} referrerPolicy="no-referrer" className="w-full h-24 object-cover" />
+                          <div className="p-1.5 text-[10px] text-slate-700 dark:text-teal-200 truncate">
+                            {photo.caption || `Dokumentasi ${idx + 1}`}
                           </div>
-                        </td>
-                        <td className="py-2 px-2.5 text-center">
-                          <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold border ${
-                            item.status === 'sakit'
-                              ? 'bg-sky-100 dark:bg-sky-950/80 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-800'
-                              : item.status === 'izin'
-                              ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800'
-                              : 'bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800'
-                          }`}>
-                            {item.statusLabel}
-                          </span>
-                        </td>
-                        <td className="py-2 px-2.5 text-[11px] text-slate-700 dark:text-teal-200">
-                          {item.notes}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
             )}
 
-            {/* Quick summary tally */}
-            <div className="pt-1 flex flex-wrap gap-2 text-[10.5px] text-slate-600 dark:text-teal-300/80 font-medium">
-              <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#031e21] border border-slate-200 dark:border-[#0f4950]">
-                🏥 Sakit: <strong className="text-sky-700 dark:text-sky-300 font-mono">{sakit}</strong>
-              </span>
-              <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#031e21] border border-slate-200 dark:border-[#0f4950]">
-                📝 Izin: <strong className="text-amber-700 dark:text-amber-300 font-mono">{izin}</strong>
-              </span>
-              <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#031e21] border border-slate-200 dark:border-[#0f4950]">
-                ❌ Alpa/Tidak Hadir: <strong className="text-rose-700 dark:text-rose-300 font-mono">{tidakHadir}</strong>
-              </span>
-            </div>
-          </section>
+            {/* 1B. LAPORAN RAPAT: DAFTAR PEGAWAI TIDAK HADIR (SAKIT, IZIN, ALPA) */}
+            <section aria-labelledby="report-absent-heading" className="bg-white dark:bg-[#072b2f] border-2 border-rose-300 dark:border-rose-900/80 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+              <div className="flex items-center justify-between gap-2 border-b border-rose-200 dark:border-rose-900/60 pb-2">
+                <div className="flex items-center gap-2 text-rose-700 dark:text-rose-400">
+                  <XCircle className="w-4 h-4 shrink-0" />
+                  <h3 id="report-absent-heading" className="text-xs sm:text-sm font-bold uppercase tracking-wide">
+                    Daftar Pegawai Tidak Hadir (Sakit, Izin, Alpa)
+                  </h3>
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700 font-mono">
+                  {reportAbsentTeachers.length} Orang
+                </span>
+              </div>
+
+              <p className="text-[11px] text-slate-600 dark:text-teal-200/80">
+                Rincian seluruh pegawai yang berstatus sakit, izin, atau tidak hadir (alpa) pada rapat dinas ini:
+              </p>
+
+              {reportAbsentTeachers.length === 0 ? (
+                <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs text-center font-bold">
+                  ✓ Seluruh peserta hadir lengkap (Nihil Pegawai Sakit, Izin, atau Alpa).
+                </div>
+              ) : (
+                <div className="overflow-x-auto max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-[#0f4950]">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-100 dark:bg-[#031e21] text-slate-700 dark:text-teal-200 font-bold sticky top-0 border-b border-slate-200 dark:border-[#0f4950]">
+                      <tr>
+                        <th className="py-2 px-2 w-8 text-center">No</th>
+                        <th className="py-2 px-2.5">Nama Pegawai</th>
+                        <th className="py-2 px-2.5 text-center w-28">Status</th>
+                        <th className="py-2 px-2.5">Keterangan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-[#0f4950]">
+                      {reportAbsentTeachers.map((item, idx) => (
+                        <tr key={item.teacher.id} className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
+                          <td className="py-2 px-2 text-center font-mono font-bold text-slate-500 dark:text-teal-300">
+                            {idx + 1}
+                          </td>
+                          <td className="py-2 px-2.5">
+                            <div className="font-bold text-slate-900 dark:text-white leading-tight">{item.teacher.name}</div>
+                            <div className="text-[9.5px] text-slate-500 dark:text-teal-300/80 font-mono">
+                              NIY: {item.teacher.niy || item.teacher.nip || '-'} • {item.teacher.role_title}
+                            </div>
+                          </td>
+                          <td className="py-2 px-2.5 text-center">
+                            <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                              item.status === 'sakit'
+                                ? 'bg-sky-100 dark:bg-sky-950/80 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-800'
+                                : item.status === 'izin'
+                                ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800'
+                                : 'bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800'
+                            }`}>
+                              {item.statusLabel}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2.5 text-[11px] text-slate-700 dark:text-teal-200">
+                            {item.notes}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Quick summary tally */}
+              <div className="pt-1 flex flex-wrap gap-2 text-[10.5px] text-slate-600 dark:text-teal-300/80 font-medium">
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#031e21] border border-slate-200 dark:border-[#0f4950]">
+                  🏥 Sakit: <strong className="text-sky-700 dark:text-sky-300 font-mono">{sakit}</strong>
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#031e21] border border-slate-200 dark:border-[#0f4950]">
+                  📝 Izin: <strong className="text-amber-700 dark:text-amber-300 font-mono">{izin}</strong>
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#031e21] border border-slate-200 dark:border-[#0f4950]">
+                  ❌ Alpa/Tidak Hadir: <strong className="text-rose-700 dark:text-rose-300 font-mono">{tidakHadir}</strong>
+                </span>
+              </div>
+            </section>
+          </>
         ) : (
           /* 2. BUKU EKSPEDISI: DAFTAR PEGAWAI KONFIRMASI TIDAK BISA HADIR (IZIN, SAKIT, BELUM KONFIRMASI) */
           <section aria-labelledby="expedition-unavailable-heading" className="bg-white dark:bg-[#072b2f] border-2 border-amber-400 dark:border-amber-800/80 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">

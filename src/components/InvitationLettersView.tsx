@@ -1508,7 +1508,7 @@ export const InvitationLettersView: React.FC<InvitationLettersViewProps> = ({
                   </table>
 
                   {/* Pengesahan Kepala Sekolah di Lampiran */}
-                  <div className="flex justify-end mt-auto pt-8 pr-6 text-[13px] leading-[1.4]">
+                  <div className="flex justify-end mt-8 pr-6 text-[13px] leading-[1.4]">
                     <div className="w-[250px] text-left">
                       <div>
                         {schoolProfile.city || 'Kraksaan'}, {dispatchDateLong}

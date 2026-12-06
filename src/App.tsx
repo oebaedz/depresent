@@ -10,6 +10,7 @@ import { SchoolProfileView } from './components/SchoolProfileView';
 import { MobileCheckinView } from './components/MobileCheckinView';
 import { InvitationsView } from './components/InvitationsView';
 import { InvitationLettersView } from './components/InvitationLettersView';
+import { NotulensiView } from './components/NotulensiView';
 import { RsvpConfirmationView } from './components/RsvpConfirmationView';
 import { SignatureApprovalView } from './components/SignatureApprovalView';
 import { SignatureVerificationView } from './components/SignatureVerificationView';
@@ -635,7 +636,8 @@ export default function App() {
     letters: { title: 'Surat Undangan Resmi', subtitle: 'Generate surat dinas ber-kop sekolah, persetujuan QR Kepala Sekolah, PDF & kirim grup' },
     invitations: { title: 'Buku Ekspedisi & RSVP', subtitle: 'Distribusi RSVP WhatsApp WAHA, pantau konfirmasi guru, dan pengesahan buku ekspedisi' },
     teachers: { title: 'Data Guru & ID Card Portrait', subtitle: 'Manajemen PTK ber-NIY dan cetak ID Card format tegak' },
-    reports: { title: 'Laporan Resmi Kedinasan', subtitle: 'Format siap cetak Kop Surat Yayasan dan ekspor spreadsheet XLSX' },
+    minutes: { title: 'Notulensi Rapat Kegiatan', subtitle: 'Catat jalannya rapat, butir keputusan, tindak lanjut PIC & foto dokumentasi' },
+    reports: { title: 'Laporan Resmi & Berita Acara', subtitle: 'Gabungan Berita Acara Kegiatan, Notulensi, Dokumentasi & Daftar Hadir resmi' },
     profile: { title: 'Profil Yayasan & Sekolah', subtitle: 'Konfigurasi identitas yayasan, sekolah, logo & PIN admin' },
   };
 
@@ -838,6 +840,18 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'minutes' && (
+              <NotulensiView
+                meetings={meetings}
+                teachers={teachers}
+                attendances={attendances}
+                schoolProfile={schoolProfile}
+                selectedMeetingId={selectedMeetingId}
+                onSelectMeetingId={handleSelectMeetingId}
+                onNavigateToReports={() => handleSelectTab('reports')}
+              />
+            )}
+
             {activeTab === 'reports' && (
               <ReportsView
                 meetings={meetings}
@@ -846,6 +860,7 @@ export default function App() {
                 schoolProfile={schoolProfile}
                 selectedMeetingId={selectedMeetingId}
                 onSelectMeetingId={handleSelectMeetingId}
+                onNavigateToMinutes={() => handleSelectTab('minutes')}
               />
             )}
 

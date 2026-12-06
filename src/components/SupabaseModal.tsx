@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Database, Check, Copy, AlertTriangle, ExternalLink, RefreshCw, Globe, UploadCloud, CheckCircle2, Sparkles, UserCheck } from 'lucide-react';
-import { getSupabaseCredentials, saveSupabaseCredentials, SUPABASE_SQL_SCHEMA, SUPABASE_SQL_MIGRATION_V4, SUPABASE_SQL_INVITATIONS, SUPABASE_SQL_LETTER_NUMBER, SUPABASE_SQL_SIGNATURES, SUPABASE_SQL_MESSAGE_TEMPLATES, SUPABASE_SQL_SIGNER_PROFILES, SUPABASE_SQL_WAHA_GROUPS_REMINDER, testSupabaseConnection } from '../lib/supabase';
+import { getSupabaseCredentials, saveSupabaseCredentials, SUPABASE_SQL_SCHEMA, SUPABASE_SQL_MIGRATION_V4, SUPABASE_SQL_INVITATIONS, SUPABASE_SQL_LETTER_NUMBER, SUPABASE_SQL_SIGNATURES, SUPABASE_SQL_MESSAGE_TEMPLATES, SUPABASE_SQL_SIGNER_PROFILES, SUPABASE_SQL_WAHA_GROUPS_REMINDER, SUPABASE_SQL_MEETING_MINUTES, testSupabaseConnection } from '../lib/supabase';
 import { syncInitialDataToSupabase } from '../lib/storage';
 
 interface SupabaseModalProps {
@@ -30,6 +30,7 @@ export const SupabaseModal: React.FC<SupabaseModalProps> = ({ isOpen, onClose, o
   const [copiedTemplatesSql, setCopiedTemplatesSql] = useState(false);
   const [copiedSignerProfilesSql, setCopiedSignerProfilesSql] = useState(false);
   const [copiedWahaGroupsSql, setCopiedWahaGroupsSql] = useState(false);
+  const [copiedMinutesSql, setCopiedMinutesSql] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState<string | null>(null);
@@ -568,6 +569,48 @@ export const SupabaseModal: React.FC<SupabaseModalProps> = ({ isOpen, onClose, o
             </p>
             <div className="rounded-lg bg-emerald-950/90 p-2 text-emerald-100 font-mono text-[11px] select-all overflow-x-auto max-h-24">
               <pre>{SUPABASE_SQL_WAHA_GROUPS_REMINDER}</pre>
+            </div>
+          </div>
+
+          {/* Migration Card for smp_meeting_minutes */}
+          <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 dark:bg-teal-950/40 p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+                <h4 className="text-xs font-bold text-teal-950 dark:text-teal-200 uppercase tracking-wide">
+                  Tabel Notulensi &amp; Berita Acara (smp_meeting_minutes)
+                </h4>
+              </div>
+              <button
+                onClick={async () => {
+                  await navigator.clipboard.writeText(SUPABASE_SQL_MEETING_MINUTES);
+                  setCopiedMinutesSql(true);
+                  setTimeout(() => setCopiedMinutesSql(false), 2500);
+                }}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+                  copiedMinutesSql
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-teal-100 dark:bg-teal-900/60 text-teal-950 dark:text-teal-100 border-teal-300 dark:border-teal-700 hover:bg-teal-200 dark:hover:bg-teal-800'
+                }`}
+              >
+                {copiedMinutesSql ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Tersalin!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Salin SQL Notulensi</span>
+                  </>
+                )}
+              </button>
+            </div>
+            <p className="text-[11px] text-teal-900 dark:text-teal-200/90 leading-relaxed">
+              Jalankan skrip ini di SQL Editor Supabase untuk mengaktifkan tabel khusus <code>smp_meeting_minutes</code> (pembahasan, keputusan, tindak lanjut PIC, dan foto dokumentasi):
+            </p>
+            <div className="rounded-lg bg-teal-950/90 p-2 text-teal-100 font-mono text-[11px] select-all overflow-x-auto max-h-24">
+              <pre>{SUPABASE_SQL_MEETING_MINUTES}</pre>
             </div>
           </div>
 

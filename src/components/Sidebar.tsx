@@ -18,6 +18,7 @@ import {
   ShieldAlert,
   Mail,
   ClipboardCheck,
+  NotebookPen,
 } from 'lucide-react';
 import { SchoolProfile } from '../types';
 import { ActiveTab, buildTabUrl } from '../lib/router';
@@ -64,6 +65,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'meetings', label: 'Agenda Rapat', icon: <Calendar className="w-4 h-4" /> },
     { id: 'letters', label: 'Surat Undangan', icon: <Mail className="w-4 h-4" /> },
     { id: 'invitations', label: 'Buku Ekspedisi', icon: <ClipboardCheck className="w-4 h-4" /> },
+    { id: 'minutes', label: 'Notulensi Rapat', icon: <NotebookPen className="w-4 h-4" /> },
     { id: 'teachers', label: 'Data Guru & ID Card', icon: <Users className="w-4 h-4" /> },
     { id: 'reports', label: 'Laporan Resmi', icon: <FileText className="w-4 h-4" /> },
     { id: 'profile', label: 'Profil Sekolah', icon: <Settings className="w-4 h-4" /> },
