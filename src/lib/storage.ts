@@ -108,6 +108,117 @@ export function getCachedTeachers(): Teacher[] {
   return [];
 }
 
+export function getLocalDateString(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function extractTagBlocks<T = unknown>(
+  text: string,
+  tagPrefix: string
+): { values: T[]; cleanedText: string } {
+  if (!text || !text.includes(tagPrefix)) {
+    return { values: [], cleanedText: text || '' };
+  }
+
+  const values: T[] = [];
+  let result = text;
+  let guard = 0;
+
+  while (guard < 20) {
+    guard++;
+    const idx = result.indexOf(tagPrefix);
+    if (idx === -1) break;
+
+    const payloadStart = idx + tagPrefix.length;
+    let cursor = payloadStart;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let started = false;
+    let jsonEnd = -1;
+
+    while (cursor < result.length) {
+      const ch = result[cursor];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === '\\') {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+      } else {
+        if (ch === '"') {
+          inString = true;
+        } else if (ch === '[' || ch === '{') {
+          depth++;
+          started = true;
+        } else if (ch === ']' || ch === '}') {
+          depth--;
+          if (started && depth === 0) {
+            jsonEnd = cursor + 1;
+            break;
+          }
+        }
+      }
+      cursor++;
+    }
+
+    let removeEnd = result.length;
+    if (jsonEnd !== -1) {
+      const jsonStr = result.slice(payloadStart, jsonEnd);
+      try {
+        values.push(JSON.parse(jsonStr) as T);
+      } catch {
+        // ignore invalid JSON payload, still strip tag from user-visible notes
+      }
+      if (result[jsonEnd] === ']') {
+        removeEnd = jsonEnd + 1;
+      } else {
+        removeEnd = jsonEnd;
+      }
+    } else {
+      const nextNewline = result.indexOf('\n', payloadStart);
+      removeEnd = nextNewline !== -1 ? nextNewline : result.length;
+    }
+
+    const before = result.slice(0, idx);
+    const after = result.slice(removeEnd);
+    result = `${before}${after}`;
+  }
+
+  return {
+    values,
+    cleanedText: result.replace(/\n{3,}/g, '\n\n').trim(),
+  };
+}
+
+export function extractMeetingTagsFromNotes(rawNotes?: string): {
+  cleanNotes: string;
+  invitedIds?: string[];
+  letterNumber?: string;
+  letterDate?: string;
+} {
+  const step1 = extractTagBlocks<string[]>(rawNotes || '', '[ATTENDEES_SYNC:');
+  const step2 = extractTagBlocks<{ letter_number?: string; letter_date?: string }>(
+    step1.cleanedText,
+    '[LETTER_META:'
+  );
+
+  const lastInvited = step1.values.length > 0 ? step1.values[step1.values.length - 1] : undefined;
+  const lastMeta = step2.values.length > 0 ? step2.values[step2.values.length - 1] : undefined;
+
+  return {
+    cleanNotes: step2.cleanedText,
+    invitedIds: Array.isArray(lastInvited) ? lastInvited : undefined,
+    letterNumber: lastMeta?.letter_number ? String(lastMeta.letter_number) : undefined,
+    letterDate: lastMeta?.letter_date ? String(lastMeta.letter_date) : undefined,
+  };
+}
+
 export function getCachedMeetings(): Meeting[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -115,12 +226,30 @@ export function getCachedMeetings(): Meeting[] {
     if (stored) {
       const parsed = JSON.parse(stored);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        const clean = parsed.filter(
-          (m: Meeting) =>
-            !m.title?.includes('Rapat Koordinasi Dewan Guru') &&
-            !m.title?.includes('Kurikulum Merdeka Sekolah Yayasan') &&
-            !m.title?.includes('PORSENI')
-        );
+        const clean = parsed
+          .filter(
+            (m: Meeting) =>
+              !m.title?.includes('Rapat Koordinasi Dewan Guru') &&
+              !m.title?.includes('Kurikulum Merdeka Sekolah Yayasan') &&
+              !m.title?.includes('PORSENI')
+          )
+          .map((m: Meeting) => {
+            const parsedTags = extractMeetingTagsFromNotes(m.notes);
+            const resolvedInvited =
+              Array.isArray(m.invited_teacher_ids) && m.invited_teacher_ids.length > 0
+                ? m.invited_teacher_ids
+                : parsedTags.invitedIds;
+            return {
+              ...m,
+              notes: parsedTags.cleanNotes,
+              invited_teacher_ids: m.target_type === 'all' ? [] : resolvedInvited,
+              letter_number:
+                m.letter_number && m.letter_number !== '-'
+                  ? m.letter_number
+                  : parsedTags.letterNumber || m.letter_number || '-',
+              letter_date: m.letter_date || parsedTags.letterDate,
+            };
+          });
         return ensureValidUUIDs(clean);
       }
     }
@@ -623,6 +752,164 @@ export function sortMeetingsClosestFirst(meetings: Meeting[]): Meeting[] {
   });
 }
 
+function mapSupabaseMeetingRow(row: any): Meeting {
+  let invitedIds: string[] | undefined = Array.isArray(row.invited_teacher_ids)
+    ? row.invited_teacher_ids
+    : typeof row.invited_teacher_ids === 'string' && row.invited_teacher_ids.startsWith('[')
+    ? (() => {
+        try {
+          return JSON.parse(row.invited_teacher_ids);
+        } catch {
+          return undefined;
+        }
+      })()
+    : undefined;
+
+  const parsedTags = extractMeetingTagsFromNotes(row.notes || '');
+  if ((!invitedIds || invitedIds.length === 0) && parsedTags.invitedIds) {
+    invitedIds = parsedTags.invitedIds;
+  }
+
+  const resolvedTargetType: 'all' | 'custom' =
+    row.target_type === 'custom' || row.target_type === 'all'
+      ? row.target_type
+      : invitedIds && invitedIds.length > 0
+      ? 'custom'
+      : 'all';
+
+  return {
+    id: row.id,
+    title: row.title,
+    category: row.category,
+    meeting_date: row.meeting_date,
+    start_time: (row.start_time || '08:00').slice(0, 5),
+    end_time: (row.end_time || '11:00').slice(0, 5),
+    room: row.room,
+    leader_name: row.leader_name,
+    leader_niy: row.leader_niy || '',
+    secretary_name: row.secretary_name || '',
+    secretary_niy: row.secretary_niy || '',
+    tolerance_minutes: typeof row.tolerance_minutes === 'number' ? row.tolerance_minutes : 15,
+    status: row.status || 'active',
+    target_type: resolvedTargetType,
+    invited_teacher_ids: resolvedTargetType === 'all' ? [] : invitedIds || [],
+    letter_number:
+      row.letter_number && row.letter_number !== '-'
+        ? row.letter_number
+        : parsedTags.letterNumber || '-',
+    letter_date: row.letter_date || parsedTags.letterDate || undefined,
+    notes: parsedTags.cleanNotes,
+    is_locked: Boolean(row.is_locked),
+    locked_at: row.locked_at || undefined,
+    created_at: row.created_at,
+  };
+}
+
+function extractMissingMeetingColumn(
+  error: { code?: string; message?: string } | null | undefined,
+  payload: Record<string, any>
+): string | null {
+  if (!error) return null;
+  const msg = error.message || '';
+  const isSchemaError =
+    error.code === 'PGRST204' ||
+    error.code === '42703' ||
+    /schema cache/i.test(msg) ||
+    /does not exist/i.test(msg);
+
+  if (!isSchemaError) return null;
+
+  const pgrstMatch = msg.match(/Could not find the '([^']+)' column/i);
+  if (pgrstMatch && pgrstMatch[1] && pgrstMatch[1] in payload) {
+    return pgrstMatch[1];
+  }
+
+  const pgMatch = msg.match(/column "([^"]+)"/i);
+  if (pgMatch && pgMatch[1] && pgMatch[1] in payload) {
+    return pgMatch[1];
+  }
+
+  const optionalCols = [
+    'is_locked',
+    'locked_at',
+    'letter_date',
+    'letter_number',
+    'invited_teacher_ids',
+    'target_type',
+    'leader_niy',
+    'secretary_name',
+    'secretary_niy',
+  ];
+  for (const col of optionalCols) {
+    if (col in payload && msg.includes(col)) {
+      return col;
+    }
+  }
+  return null;
+}
+
+async function upsertMeetingsWithSchemaFallback(
+  supabase: NonNullable<ReturnType<typeof getSupabase>>,
+  meetingsToUpsert: Meeting[]
+): Promise<{ error: string | null }> {
+  if (meetingsToUpsert.length === 0) return { error: null };
+
+  const missingCols = new Set<string>();
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const payloads = meetingsToUpsert.map((m) => {
+      const baseNotes = extractMeetingTagsFromNotes(m.notes).cleanNotes;
+      let extraNotes = baseNotes;
+
+      if (
+        missingCols.has('invited_teacher_ids') &&
+        m.target_type === 'custom' &&
+        m.invited_teacher_ids &&
+        m.invited_teacher_ids.length > 0
+      ) {
+        extraNotes = `${extraNotes}\n[ATTENDEES_SYNC:${JSON.stringify(m.invited_teacher_ids)}]`.trim();
+      }
+
+      if (
+        (missingCols.has('letter_number') || missingCols.has('letter_date')) &&
+        (m.letter_date || (m.letter_number && m.letter_number !== '-'))
+      ) {
+        extraNotes = `${extraNotes}\n[LETTER_META:${JSON.stringify({
+          letter_number: m.letter_number,
+          letter_date: m.letter_date,
+        })}]`.trim();
+      }
+
+      const payload: Record<string, any> = {
+        ...m,
+        notes: extraNotes,
+      };
+      for (const col of missingCols) {
+        delete payload[col];
+      }
+      return payload;
+    });
+
+    const { error } = await supabase
+      .from('smp_meetings')
+      .upsert(payloads.length === 1 ? payloads[0] : payloads);
+
+    if (!error) {
+      return { error: null };
+    }
+
+    const missingCol = extractMissingMeetingColumn(error, payloads[0]);
+    if (missingCol && !missingCols.has(missingCol)) {
+      missingCols.add(missingCol);
+      continue;
+    }
+
+    return { error: error.message || 'Gagal menyimpan data agenda rapat ke Supabase.' };
+  }
+
+  return { error: 'Gagal menyesuaikan skema kolom tabel smp_meetings di Supabase.' };
+}
+
 export async function fetchMeetings(): Promise<Meeting[]> {
   initLocalStorage();
   const supabase = getSupabase();
@@ -636,91 +923,17 @@ export async function fetchMeetings(): Promise<Meeting[]> {
 
       if (!error && Array.isArray(data)) {
         if (data.length > 0) {
-          const mappedMeetings: Meeting[] = data.map((row) => {
-            let invitedIds: string[] | undefined = Array.isArray(row.invited_teacher_ids)
-              ? row.invited_teacher_ids
-              : (typeof row.invited_teacher_ids === 'string' && row.invited_teacher_ids.startsWith('[')
-                  ? JSON.parse(row.invited_teacher_ids)
-                  : undefined);
-
-            let cleanNotes = row.notes || '';
-            // Backward compatibility fallback: if column invited_teacher_ids wasn't added to Supabase table,
-            // recover attendee IDs from the fallback tag in notes
-            if ((!invitedIds || invitedIds.length === 0) && cleanNotes.includes('[ATTENDEES_SYNC:')) {
-              const match = cleanNotes.match(/\[ATTENDEES_SYNC:(.*?)\]/);
-              if (match && match[1]) {
-                try {
-                  invitedIds = JSON.parse(match[1]);
-                  cleanNotes = cleanNotes.replace(/\[ATTENDEES_SYNC:.*?\]/g, '').trim();
-                } catch {}
-              }
-            }
-
-            let letterMetaNum: string | undefined;
-            let letterMetaDate: string | undefined;
-            if (cleanNotes.includes('[LETTER_META:')) {
-              const metaMatch = cleanNotes.match(/\[LETTER_META:(.*?)\]/);
-              if (metaMatch && metaMatch[1]) {
-                try {
-                  const parsedMeta = JSON.parse(metaMatch[1]);
-                  if (parsedMeta?.letter_number) letterMetaNum = String(parsedMeta.letter_number);
-                  if (parsedMeta?.letter_date) letterMetaDate = String(parsedMeta.letter_date);
-                  cleanNotes = cleanNotes.replace(/\[LETTER_META:.*?\]/g, '').trim();
-                } catch {}
-              }
-            }
-
-            return {
-              id: row.id,
-              title: row.title,
-              category: row.category,
-              meeting_date: row.meeting_date,
-              start_time: (row.start_time || '08:00').slice(0, 5),
-              end_time: (row.end_time || '11:00').slice(0, 5),
-              room: row.room,
-              leader_name: row.leader_name,
-              leader_niy: row.leader_niy || '',
-              secretary_name: row.secretary_name || '',
-              secretary_niy: row.secretary_niy || '',
-              tolerance_minutes: row.tolerance_minutes || 15,
-              status: row.status || 'active',
-              target_type: row.target_type || (invitedIds && invitedIds.length > 0 ? 'custom' : 'all'),
-              invited_teacher_ids: invitedIds,
-              letter_number: row.letter_number && row.letter_number !== '-' ? row.letter_number : letterMetaNum || '-',
-              letter_date: row.letter_date || letterMetaDate || undefined,
-              notes: cleanNotes,
-              is_locked: Boolean(row.is_locked),
-              locked_at: row.locked_at || undefined,
-              created_at: row.created_at,
-            };
-          });
-
+          const mappedMeetings: Meeting[] = data.map(mapSupabaseMeetingRow);
           localStorage.setItem(KEY_MEETINGS, JSON.stringify(mappedMeetings));
           return mappedMeetings;
         } else {
           // Table exists but is empty -> auto seed
           const localMeetings = getCachedMeetings();
-          (async () => {
-            try {
-              const { error: seedErr } = await supabase.from('smp_meetings').upsert(localMeetings);
-              if (seedErr && (seedErr.message?.includes('invited_teacher_ids') || seedErr.message?.includes('target_type') || seedErr.message?.includes('letter_number') || seedErr.message?.includes('letter_date') || seedErr.code === 'PGRST204')) {
-                const sanitized = localMeetings.map((m) => {
-                  const copy: Record<string, any> = { ...m };
-                  if (m.invited_teacher_ids && m.invited_teacher_ids.length > 0) {
-                    copy.notes = `${m.notes || ''}\n[ATTENDEES_SYNC:${JSON.stringify(m.invited_teacher_ids)}]`.trim();
-                  }
-                  delete copy.invited_teacher_ids;
-                  delete copy.target_type;
-                  delete copy.letter_number;
-                  delete copy.letter_date;
-                  return copy;
-                });
-                await supabase.from('smp_meetings').upsert(sanitized);
-              }
-            } catch (e) {
-              console.warn(e);
-            }
-          })();
+          if (localMeetings.length > 0) {
+            upsertMeetingsWithSchemaFallback(supabase, localMeetings).catch((e) => {
+              console.warn('Auto seed meetings warning:', e);
+            });
+          }
           return localMeetings;
         }
       }
@@ -742,60 +955,7 @@ export async function fetchSingleMeeting(meetingId: string): Promise<Meeting | n
     try {
       const { data, error } = await supabase.from('smp_meetings').select('*').eq('id', meetingId).single();
       if (!error && data) {
-        let invitedIds: string[] | undefined = Array.isArray(data.invited_teacher_ids)
-          ? data.invited_teacher_ids
-          : (typeof data.invited_teacher_ids === 'string' && data.invited_teacher_ids.startsWith('[')
-              ? JSON.parse(data.invited_teacher_ids)
-              : undefined);
-
-        let cleanNotes = data.notes || '';
-        if ((!invitedIds || invitedIds.length === 0) && cleanNotes.includes('[ATTENDEES_SYNC:')) {
-          const match = cleanNotes.match(/\[ATTENDEES_SYNC:(.*?)\]/);
-          if (match && match[1]) {
-            try {
-              invitedIds = JSON.parse(match[1]);
-              cleanNotes = cleanNotes.replace(/\[ATTENDEES_SYNC:.*?\]/g, '').trim();
-            } catch {}
-          }
-        }
-
-        let letterMetaNum: string | undefined;
-        let letterMetaDate: string | undefined;
-        if (cleanNotes.includes('[LETTER_META:')) {
-          const metaMatch = cleanNotes.match(/\[LETTER_META:(.*?)\]/);
-          if (metaMatch && metaMatch[1]) {
-            try {
-              const parsedMeta = JSON.parse(metaMatch[1]);
-              if (parsedMeta?.letter_number) letterMetaNum = String(parsedMeta.letter_number);
-              if (parsedMeta?.letter_date) letterMetaDate = String(parsedMeta.letter_date);
-              cleanNotes = cleanNotes.replace(/\[LETTER_META:.*?\]/g, '').trim();
-            } catch {}
-          }
-        }
-
-        const mapped: Meeting = {
-          id: data.id,
-          title: data.title,
-          category: data.category,
-          meeting_date: data.meeting_date,
-          start_time: (data.start_time || '08:00').slice(0, 5),
-          end_time: (data.end_time || '11:00').slice(0, 5),
-          room: data.room,
-          leader_name: data.leader_name,
-          leader_niy: data.leader_niy || '',
-          secretary_name: data.secretary_name || '',
-          secretary_niy: data.secretary_niy || '',
-          tolerance_minutes: data.tolerance_minutes || 15,
-          status: data.status || 'active',
-          target_type: data.target_type || (invitedIds && invitedIds.length > 0 ? 'custom' : 'all'),
-          invited_teacher_ids: invitedIds,
-          letter_number: data.letter_number && data.letter_number !== '-' ? data.letter_number : letterMetaNum || '-',
-          letter_date: data.letter_date || letterMetaDate || undefined,
-          notes: cleanNotes,
-          is_locked: Boolean(data.is_locked),
-          locked_at: data.locked_at || undefined,
-          created_at: data.created_at,
-        };
+        const mapped = mapSupabaseMeetingRow(data);
         const current = getCachedMeetings();
         localStorage.setItem(KEY_MEETINGS, JSON.stringify([mapped, ...current.filter((m) => m.id !== mapped.id)]));
         return mapped;
@@ -808,16 +968,31 @@ export async function fetchSingleMeeting(meetingId: string): Promise<Meeting | n
 }
 
 export async function saveMeeting(meeting: Meeting): Promise<Meeting> {
+  const cleanNotes = extractMeetingTagsFromNotes(meeting.notes).cleanNotes;
+  const resolvedTargetType: 'all' | 'custom' = meeting.target_type === 'custom' ? 'custom' : 'all';
+
   const cleanMeeting: Meeting = {
     ...meeting,
     id: isValidUUID(meeting.id) ? meeting.id : generateUUID(),
+    title: meeting.title.trim(),
+    category: meeting.category.trim(),
+    room: meeting.room.trim(),
+    leader_name: meeting.leader_name.trim(),
+    leader_niy: meeting.leader_niy?.trim() || '',
+    secretary_name: meeting.secretary_name?.trim() || '',
+    secretary_niy: meeting.secretary_niy?.trim() || '',
     start_time: (meeting.start_time || '08:00').slice(0, 5),
     end_time: (meeting.end_time || '11:00').slice(0, 5),
+    target_type: resolvedTargetType,
+    invited_teacher_ids: resolvedTargetType === 'all' ? [] : meeting.invited_teacher_ids || [],
     letter_number: meeting.letter_number?.trim() || '-',
     letter_date: meeting.letter_date?.trim() || undefined,
+    notes: cleanNotes,
     is_locked: Boolean(meeting.is_locked),
     locked_at: meeting.locked_at || undefined,
   };
+
+  const previousRawMeetings = typeof window !== 'undefined' ? localStorage.getItem(KEY_MEETINGS) : null;
 
   // Instant local-first update
   const meetings = getCachedMeetings();
@@ -829,69 +1004,23 @@ export async function saveMeeting(meeting: Meeting): Promise<Meeting> {
   } else {
     updated = [cleanMeeting, ...meetings];
   }
-  localStorage.setItem(KEY_MEETINGS, JSON.stringify(updated));
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(KEY_MEETINGS, JSON.stringify(updated));
+  }
 
   const supabase = getSupabase();
   if (supabase) {
-    try {
-      const { error } = await supabase.from('smp_meetings').upsert(cleanMeeting);
-      if (error) {
-        // If error indicates column invited_teacher_ids, target_type, letter_number, letter_date, is_locked, or locked_at is missing in schema cache
-        if (
-          error.message?.includes('invited_teacher_ids') ||
-          error.message?.includes('target_type') ||
-          error.message?.includes('letter_number') ||
-          error.message?.includes('letter_date') ||
-          error.message?.includes('is_locked') ||
-          error.message?.includes('locked_at') ||
-          error.code === 'PGRST204'
-        ) {
-          console.warn('Supabase smp_meetings table lacks new columns. Saving with compatibility fallback...');
-          const fallbackPayload: Record<string, any> = { ...cleanMeeting };
-          let extraNotes = cleanMeeting.notes || '';
-          if (cleanMeeting.invited_teacher_ids && cleanMeeting.invited_teacher_ids.length > 0) {
-            extraNotes = `${extraNotes}\n[ATTENDEES_SYNC:${JSON.stringify(cleanMeeting.invited_teacher_ids)}]`.trim();
-          }
-          delete fallbackPayload.invited_teacher_ids;
-          if (error.message?.includes('target_type')) {
-            delete fallbackPayload.target_type;
-          }
-          const needsLetterMetaFallback =
-            error.message?.includes('letter_number') ||
-            error.message?.includes('letter_date') ||
-            error.code === 'PGRST204';
-          if (needsLetterMetaFallback && (cleanMeeting.letter_date || (cleanMeeting.letter_number && cleanMeeting.letter_number !== '-'))) {
-            extraNotes = `${extraNotes}\n[LETTER_META:${JSON.stringify({
-              letter_number: cleanMeeting.letter_number,
-              letter_date: cleanMeeting.letter_date,
-            })}]`.trim();
-          }
-          if (error.message?.includes('letter_number') || error.code === 'PGRST204') {
-            delete fallbackPayload.letter_number;
-          }
-          if (error.message?.includes('letter_date') || error.code === 'PGRST204') {
-            delete fallbackPayload.letter_date;
-          }
-          if (error.message?.includes('is_locked')) {
-            delete fallbackPayload.is_locked;
-          }
-          if (error.message?.includes('locked_at')) {
-            delete fallbackPayload.locked_at;
-          }
-          fallbackPayload.notes = extraNotes;
-
-          const { error: retryErr } = await supabase.from('smp_meetings').upsert(fallbackPayload);
-          if (retryErr) {
-            console.error('Retry upsert meeting failed:', retryErr.message);
-          } else {
-            console.log('Successfully saved meeting to Supabase using backward compatibility mode!');
-          }
+    const { error } = await upsertMeetingsWithSchemaFallback(supabase, [cleanMeeting]);
+    if (error) {
+      // Rollback localStorage cache so UI stays consistent with remote DB and caller handles the error
+      if (typeof window !== 'undefined') {
+        if (previousRawMeetings === null) {
+          localStorage.removeItem(KEY_MEETINGS);
         } else {
-          console.error('Error saving meeting to Supabase:', error.message);
+          localStorage.setItem(KEY_MEETINGS, previousRawMeetings);
         }
       }
-    } catch (e) {
-      console.warn('Could not sync meeting to Supabase:', e);
+      throw new Error(error);
     }
   }
   return cleanMeeting;
@@ -1397,13 +1526,9 @@ export async function completeMeetingAndMarkAbsent(
   // 2. Find active teachers without attendance in this meeting
   const targetMeeting = mIndex >= 0 ? allMeetings[mIndex] : undefined;
   let targetTeachers = teachers.filter((t) => t.is_active);
-  if (
-    targetMeeting &&
-    targetMeeting.target_type === 'custom' &&
-    Array.isArray(targetMeeting.invited_teacher_ids) &&
-    targetMeeting.invited_teacher_ids.length > 0
-  ) {
-    targetTeachers = targetTeachers.filter((t) => targetMeeting.invited_teacher_ids!.includes(t.id));
+  if (targetMeeting && targetMeeting.target_type === 'custom') {
+    const invitedSet = new Set(Array.isArray(targetMeeting.invited_teacher_ids) ? targetMeeting.invited_teacher_ids : []);
+    targetTeachers = targetTeachers.filter((t) => invitedSet.has(t.id));
   }
 
   const allAttendances = getCachedAttendances();
@@ -1433,21 +1558,19 @@ export async function completeMeetingAndMarkAbsent(
   // 3. Persist attendances locally
   localStorage.setItem(KEY_ATTENDANCES, JSON.stringify(allAttendances));
 
-  // 4. Background sync to Supabase
+  // 4. Sync to Supabase (awaited so subsequent refreshes do not fetch stale attendances)
   const supabase = getSupabase();
   if (supabase) {
-    (async () => {
-      try {
-        if (mIndex >= 0) {
-          await supabase.from('smp_meetings').update({ status: 'completed' }).eq('id', meetingId);
-        }
-        if (newAbsentAttendances.length > 0) {
-          await supabase.from('smp_attendances').upsert(newAbsentAttendances);
-        }
-      } catch (e) {
-        console.warn('Could not sync completed meeting & absents to Supabase:', e);
+    try {
+      if (mIndex >= 0) {
+        await supabase.from('smp_meetings').update({ status: 'completed' }).eq('id', meetingId);
       }
-    })();
+      if (newAbsentAttendances.length > 0) {
+        await supabase.from('smp_attendances').upsert(newAbsentAttendances);
+      }
+    } catch (e) {
+      console.warn('Could not sync completed meeting & absents to Supabase:', e);
+    }
   }
 
   if (typeof window !== 'undefined') {
@@ -1603,18 +1726,8 @@ export async function syncInitialDataToSupabase(): Promise<{ success: boolean; m
 
     // 3. Sync Meetings
     const meetings = getCachedMeetings();
-    const { error: meetErr } = await supabase.from('smp_meetings').upsert(meetings);
-    if (meetErr && (meetErr.message?.includes('invited_teacher_ids') || meetErr.message?.includes('target_type') || meetErr.code === 'PGRST204')) {
-      const sanitized = meetings.map((m) => {
-        const copy: Record<string, any> = { ...m };
-        if (m.invited_teacher_ids && m.invited_teacher_ids.length > 0) {
-          copy.notes = `${m.notes || ''}\n[ATTENDEES_SYNC:${JSON.stringify(m.invited_teacher_ids)}]`.trim();
-        }
-        delete copy.invited_teacher_ids;
-        delete copy.target_type;
-        return copy;
-      });
-      await supabase.from('smp_meetings').upsert(sanitized);
+    if (meetings.length > 0) {
+      await upsertMeetingsWithSchemaFallback(supabase, meetings);
     }
 
     return {

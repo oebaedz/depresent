@@ -34,6 +34,8 @@ import {
   resetMeetingRooms,
   sortMeetingsClosestFirst,
   toggleLockMeeting,
+  getLocalDateString,
+  extractMeetingTagsFromNotes,
 } from '../lib/storage';
 import { generateUUID } from '../lib/uuid';
 import {
@@ -46,6 +48,7 @@ import {
 import {
   getCachedInvitationLetterDraft,
   getDefaultLetterNumber,
+  hasCachedInvitationLetterDraft,
   saveInvitationLetterDraft,
 } from '../lib/invitationLetter';
 
@@ -65,6 +68,7 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingMeeting, setEditingMeeting] = useState<Meeting | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Categories management state
   const [categories, setCategories] = useState<string[]>(() => getMeetingCategories());
@@ -115,6 +119,10 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
   const [isCompleting, setIsCompleting] = useState(false);
 
   const sortedTeachers = React.useMemo(() => sortTeachersStructuralFirst(teachers), [teachers]);
+  const activeTeachers = React.useMemo(
+    () => sortedTeachers.filter((t) => t.is_active),
+    [sortedTeachers]
+  );
   const sortedMeetings = React.useMemo(() => sortMeetingsClosestFirst(meetings), [meetings]);
 
   // Attendee picker filters
@@ -123,7 +131,7 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
   const [attendeeGroupFilter, setAttendeeGroupFilter] = useState('all');
 
   const [formData, setFormData] = useState<Omit<Meeting, 'id'>>(() => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateString();
     return {
       title: '',
       category: categories[0] || 'Rapat Dinas',
@@ -133,22 +141,23 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
       start_time: '08:00',
       end_time: '11:00',
       room: rooms[0] || 'Aula Pertemuan Utama Yayasan',
-      leader_name: sortedTeachers[0]?.name || 'Drs. H. Bambang Sudarsono, M.Pd.',
-      leader_niy: sortedTeachers[0]?.niy || sortedTeachers[0]?.nip || 'YHB-1994-001',
-      secretary_name: sortedTeachers[1]?.name || 'Siti Rahmawati, S.Pd.',
-      secretary_niy: sortedTeachers[1]?.niy || sortedTeachers[1]?.nip || 'YHB-2008-028',
+      leader_name: activeTeachers[0]?.name || '',
+      leader_niy: activeTeachers[0]?.niy || activeTeachers[0]?.nip || '',
+      secretary_name: activeTeachers[1]?.name || '',
+      secretary_niy: activeTeachers[1]?.niy || activeTeachers[1]?.nip || '',
       tolerance_minutes: 15,
       status: 'active',
       target_type: 'all',
-      invited_teacher_ids: sortedTeachers.map((t) => t.id),
+      invited_teacher_ids: [],
       notes: '',
     };
   });
 
   const handleOpenAdd = () => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateString();
     setEditingMeeting(null);
     setFormError(null);
+    setIsSaving(false);
     setAttendeeSearch('');
     setAttendeeRoleFilter('all');
     setAttendeeGroupFilter('all');
@@ -163,29 +172,32 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
       start_time: '08:00',
       end_time: '11:00',
       room: rooms[0] || 'Aula Pertemuan Utama Yayasan',
-      leader_name: sortedTeachers[0]?.name || 'Drs. H. Bambang Sudarsono, M.Pd.',
-      leader_niy: sortedTeachers[0]?.niy || sortedTeachers[0]?.nip || 'YHB-1994-001',
-      secretary_name: sortedTeachers[1]?.name || 'Siti Rahmawati, S.Pd.',
-      secretary_niy: sortedTeachers[1]?.niy || sortedTeachers[1]?.nip || 'YHB-2008-028',
+      leader_name: activeTeachers[0]?.name || '',
+      leader_niy: activeTeachers[0]?.niy || activeTeachers[0]?.nip || '',
+      secretary_name: activeTeachers[1]?.name || '',
+      secretary_niy: activeTeachers[1]?.niy || activeTeachers[1]?.nip || '',
       tolerance_minutes: 15,
       status: 'active',
       target_type: 'all',
-      invited_teacher_ids: sortedTeachers.map((t) => t.id),
+      invited_teacher_ids: [],
       notes: '',
     });
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (m: Meeting) => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateString();
     setEditingMeeting(m);
     setFormError(null);
+    setIsSaving(false);
     setAttendeeSearch('');
     setAttendeeRoleFilter('all');
+    setAttendeeGroupFilter('all');
     const categoryInList = categories.includes(m.category);
     setIsCustomCategoryMode(Boolean(m.category) && !categoryInList);
     const roomInList = rooms.includes(m.room);
     setIsCustomRoomMode(Boolean(m.room) && !roomInList);
+    const activeIdSet = new Set(activeTeachers.map((t) => t.id));
     setFormData({
       title: m.title,
       category: m.category,
@@ -205,10 +217,11 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
       tolerance_minutes: m.tolerance_minutes,
       status: m.status,
       target_type: m.target_type || 'all',
-      invited_teacher_ids: Array.isArray(m.invited_teacher_ids) && m.invited_teacher_ids.length > 0
-        ? m.invited_teacher_ids
-        : teachers.map((t) => t.id),
-      notes: m.notes || '',
+      invited_teacher_ids:
+        m.target_type === 'custom' && Array.isArray(m.invited_teacher_ids)
+          ? m.invited_teacher_ids.filter((id) => activeIdSet.has(id))
+          : [],
+      notes: extractMeetingTagsFromNotes(m.notes || '').cleanNotes,
     });
     setIsModalOpen(true);
   };
@@ -255,46 +268,118 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
+
     setFormError(null);
-    if (!formData.title.trim()) {
-      setFormError('Judul rapat/kegiatan wajib diisi.');
+    const cleanTitle = formData.title.trim();
+    const cleanLetterNumber = formData.letter_number?.trim() || '';
+    const cleanLetterDate = formData.letter_date?.trim() || '';
+    const cleanMeetingDate = formData.meeting_date?.trim() || '';
+    const cleanCategory = formData.category.trim();
+    const cleanRoom = formData.room.trim();
+    const cleanLeaderName = formData.leader_name.trim();
+
+    if (!cleanTitle) {
+      setFormError('Nama / judul rapat/kegiatan wajib diisi.');
       return;
     }
+    if (!cleanLetterNumber) {
+      setFormError('Nomor Surat Dinas wajib diisi.');
+      return;
+    }
+    if (!cleanLetterDate) {
+      setFormError('Tanggal Surat wajib diisi.');
+      return;
+    }
+    if (!cleanCategory) {
+      setFormError('Kategori rapat wajib diisi.');
+      return;
+    }
+    if (!cleanMeetingDate) {
+      setFormError('Tanggal pelaksanaan rapat wajib diisi.');
+      return;
+    }
+    if (!formData.start_time || !formData.end_time) {
+      setFormError('Jam mulai dan jam selesai rapat wajib diisi.');
+      return;
+    }
+    if (formData.end_time <= formData.start_time) {
+      setFormError('Jam selesai rapat harus lebih akhir daripada jam mulai.');
+      return;
+    }
+    if (!cleanRoom) {
+      setFormError('Tempat / ruang rapat wajib diisi.');
+      return;
+    }
+    if (!cleanLeaderName) {
+      setFormError('Nama Pimpinan Rapat wajib diisi.');
+      return;
+    }
+
+    const activeIdSet = new Set(activeTeachers.map((t) => t.id));
+    const cleanedInvitedIds =
+      formData.target_type === 'custom'
+        ? Array.from(new Set((formData.invited_teacher_ids || []).filter((id) => activeIdSet.has(id))))
+        : [];
+
+    if (formData.target_type === 'custom' && cleanedInvitedIds.length === 0) {
+      setFormError('Pilih minimal 1 guru aktif pada mode "Pilih Guru Tertentu".');
+      return;
+    }
+
+    const clampedTolerance = Number.isFinite(formData.tolerance_minutes)
+      ? Math.min(60, Math.max(0, Math.round(formData.tolerance_minutes)))
+      : 15;
 
     const meetingToSave: Meeting = {
       id: editingMeeting ? editingMeeting.id : generateUUID(),
       ...formData,
-      letter_number: formData.letter_number?.trim() || getDefaultLetterNumber(formData.letter_date || formData.meeting_date),
-      letter_date: formData.letter_date || new Date().toISOString().split('T')[0],
+      title: cleanTitle,
+      category: cleanCategory,
+      meeting_date: cleanMeetingDate,
+      room: cleanRoom,
+      leader_name: cleanLeaderName,
+      leader_niy: formData.leader_niy?.trim() || '',
+      secretary_name: formData.secretary_name?.trim() || '',
+      secretary_niy: formData.secretary_niy?.trim() || '',
+      tolerance_minutes: clampedTolerance,
+      target_type: formData.target_type === 'custom' ? 'custom' : 'all',
+      invited_teacher_ids: cleanedInvitedIds,
+      letter_number: cleanLetterNumber,
+      letter_date: cleanLetterDate,
+      notes: extractMeetingTagsFromNotes(formData.notes || '').cleanNotes,
     };
 
+    setIsSaving(true);
     try {
       const savedMeeting = await saveMeeting(meetingToSave);
 
-      // Sinkronkan nomor & tanggal surat ke draft Surat Undangan jika sudah pernah dibuat
-      try {
-        const meetingTeachersList =
-          savedMeeting.target_type === 'custom' && savedMeeting.invited_teacher_ids?.length
-            ? teachers.filter((t) => t.is_active && savedMeeting.invited_teacher_ids!.includes(t.id))
-            : teachers.filter((t) => t.is_active);
-        const existingDraft = getCachedInvitationLetterDraft(
-          savedMeeting,
-          meetingTeachersList,
-          teachers,
-          savedMeeting.letter_date
-        );
-        await saveInvitationLetterDraft({
-          ...existingDraft,
-          letter_number: savedMeeting.letter_number || existingDraft.letter_number,
-          dispatch_date: savedMeeting.letter_date || existingDraft.dispatch_date,
-        });
-      } catch {
-        // abaikan jika sinkronisasi draft sekunder gagal
+      // Sinkronkan nomor & tanggal surat ke draft Surat Undangan hanya jika draft sudah pernah dibuat
+      if (hasCachedInvitationLetterDraft(savedMeeting.id)) {
+        try {
+          const meetingTeachersList =
+            savedMeeting.target_type === 'custom' && savedMeeting.invited_teacher_ids?.length
+              ? activeTeachers.filter((t) => savedMeeting.invited_teacher_ids!.includes(t.id))
+              : activeTeachers;
+          const existingDraft = getCachedInvitationLetterDraft(
+            savedMeeting,
+            meetingTeachersList,
+            teachers,
+            savedMeeting.letter_date
+          );
+          await saveInvitationLetterDraft({
+            ...existingDraft,
+            letter_number: savedMeeting.letter_number || existingDraft.letter_number,
+            dispatch_date: savedMeeting.letter_date || existingDraft.dispatch_date,
+          });
+        } catch {
+          // abaikan jika sinkronisasi draft sekunder gagal
+        }
       }
 
       // Ketika status rapat diset completed (selesai), otomatis ubah kehadiran yang belum hadir jadi Tidak Hadir
-      if (meetingToSave.status === 'completed') {
-        const res = await completeMeetingAndMarkAbsent(meetingToSave.id, teachers);
+      if (savedMeeting.status === 'completed') {
+        const res = await completeMeetingAndMarkAbsent(savedMeeting.id, teachers);
         setActionSuccessMsg(
           `Rapat selesai disimpan. ${res.updatedCount} guru yang belum presensi otomatis ditandai "Tidak Hadir".`
         );
@@ -302,10 +387,14 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
       } else {
         setActionSuccessMsg(
           editingMeeting
-            ? `Agenda rapat "${meetingToSave.title}" berhasil diperbarui!`
-            : `Agenda rapat baru "${meetingToSave.title}" berhasil dibuat dan disimpan!`
+            ? `Agenda rapat "${savedMeeting.title}" berhasil diperbarui!`
+            : `Agenda rapat baru "${savedMeeting.title}" berhasil dibuat dan disimpan!`
         );
         setTimeout(() => setActionSuccessMsg(null), 4000);
+      }
+
+      if (savedMeeting.status === 'active' || (!editingMeeting && meetings.length === 0)) {
+        onSelectActiveMeeting(savedMeeting.id);
       }
 
       setIsModalOpen(false);
@@ -313,6 +402,8 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
       setFormError(`Gagal menyimpan rapat: ${errMsg}`);
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -518,7 +609,7 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
                           {m.invited_teacher_ids!.length} Peserta Khusus
                         </span>
                       ) : (
-                        <span>Semua Guru ({teachers.length})</span>
+                        <span>Semua Guru ({activeTeachers.length})</span>
                       )}
                     </span>
                   </div>
@@ -911,10 +1002,11 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
                   <span className="font-bold text-teal-900 dark:text-teal-200 block text-[11px] uppercase tracking-wide">
                     Pimpinan Rapat (Tampil di Tanda Tangan SPJ Laporan)
                   </span>
-                  {sortedTeachers.length > 0 && (
+                  {activeTeachers.length > 0 && (
                     <select
+                      value=""
                       onChange={(e) => {
-                        const t = sortedTeachers.find((x) => x.id === e.target.value);
+                        const t = activeTeachers.find((x) => x.id === e.target.value);
                         if (t) {
                           setFormData((prev) => ({
                             ...prev,
@@ -924,10 +1016,9 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
                         }
                       }}
                       className="text-[11px] px-2 py-1 bg-white dark:bg-[#031e21] border border-teal-300 dark:border-[#0f4950] rounded text-teal-950 dark:text-white font-medium w-full sm:w-auto max-w-full sm:max-w-xs truncate min-w-0 cursor-pointer"
-                      defaultValue=""
                     >
                       <option value="" disabled>-- Pilih Pimpinan Rapat --</option>
-                      {sortedTeachers.map((t) => (
+                      {activeTeachers.map((t) => (
                         <option key={t.id} value={t.id} className="bg-white dark:bg-[#072b2f]">
                           {t.name} ({t.niy || t.nip || '-'}) - {t.role_title}
                         </option>
@@ -967,10 +1058,11 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
                   <span className="font-bold text-slate-800 dark:text-teal-200 block text-[11px] uppercase tracking-wide">
                     Notulis / Panitia Rapat
                   </span>
-                  {sortedTeachers.length > 0 && (
+                  {activeTeachers.length > 0 && (
                     <select
+                      value=""
                       onChange={(e) => {
-                        const t = sortedTeachers.find((x) => x.id === e.target.value);
+                        const t = activeTeachers.find((x) => x.id === e.target.value);
                         if (t) {
                           setFormData((prev) => ({
                             ...prev,
@@ -980,10 +1072,9 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
                         }
                       }}
                       className="text-[11px] px-2 py-1 bg-white dark:bg-[#031e21] border border-slate-300 dark:border-[#0f4950] rounded text-slate-800 dark:text-white font-medium w-full sm:w-auto max-w-full sm:max-w-xs truncate min-w-0 cursor-pointer"
-                      defaultValue=""
                     >
                       <option value="" disabled>-- Pilih Notulis Rapat --</option>
-                      {sortedTeachers.map((t) => (
+                      {activeTeachers.map((t) => (
                         <option key={t.id} value={t.id} className="bg-white dark:bg-[#072b2f]">
                           {t.name} ({t.niy || t.nip || '-'}) - {t.role_title}
                         </option>
@@ -1029,8 +1120,8 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
                   </div>
                   <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-teal-100 dark:bg-[#031e21] text-teal-900 dark:text-teal-200 border border-teal-200 dark:border-teal-800">
                     {formData.target_type === 'all'
-                      ? `Semua Guru (${teachers.length})`
-                      : `${formData.invited_teacher_ids?.length || 0} Terpilih`}
+                      ? `Semua Guru (${activeTeachers.length})`
+                      : `${(formData.invited_teacher_ids || []).filter((id) => activeTeachers.some((t) => t.id === id)).length} Terpilih`}
                   </span>
                 </div>
 
@@ -1042,7 +1133,7 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
                       setFormData((prev) => ({
                         ...prev,
                         target_type: 'all',
-                        invited_teacher_ids: teachers.map((t) => t.id),
+                        invited_teacher_ids: [],
                       }))
                     }
                     className={`py-2 px-3 text-xs font-semibold rounded-md transition-colors ${
@@ -1051,16 +1142,22 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
                         : 'text-slate-600 dark:text-teal-200/70 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    Semua Guru ({teachers.length})
+                    Semua Guru ({activeTeachers.length})
                   </button>
                   <button
                     type="button"
                     onClick={() =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        target_type: 'custom',
-                        invited_teacher_ids: prev.invited_teacher_ids?.length ? prev.invited_teacher_ids : teachers.map((t) => t.id),
-                      }))
+                      setFormData((prev) => {
+                        const existingValid = (prev.invited_teacher_ids || []).filter((id) =>
+                          activeTeachers.some((t) => t.id === id)
+                        );
+                        return {
+                          ...prev,
+                          target_type: 'custom',
+                          invited_teacher_ids:
+                            existingValid.length > 0 ? existingValid : activeTeachers.map((t) => t.id),
+                        };
+                      })
                     }
                     className={`py-2 px-3 text-xs font-semibold rounded-md transition-colors ${
                       formData.target_type === 'custom'
@@ -1087,12 +1184,12 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
                             onClick={() =>
                               setFormData((prev) => ({
                                 ...prev,
-                                invited_teacher_ids: sortedTeachers.map((t) => t.id),
+                                invited_teacher_ids: activeTeachers.map((t) => t.id),
                               }))
                             }
                             className="text-teal-700 dark:text-teal-300 hover:underline font-bold"
                           >
-                            Semua ({sortedTeachers.length})
+                            Semua ({activeTeachers.length})
                           </button>
                           <span className="text-slate-300 dark:text-teal-700">·</span>
                           <button
@@ -1296,16 +1393,18 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
               <div className="pt-3 border-t border-slate-200 dark:border-[#0f4950] flex items-center justify-end gap-2">
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 bg-slate-200 dark:bg-[#0b383d] hover:bg-slate-300 dark:hover:bg-[#0f4950] rounded-lg text-slate-700 dark:text-teal-100 font-medium transition-colors"
+                  className="px-4 py-2 bg-slate-200 dark:bg-[#0b383d] hover:bg-slate-300 dark:hover:bg-[#0f4950] rounded-lg text-slate-700 dark:text-teal-100 font-medium transition-colors disabled:opacity-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-teal-800 hover:bg-teal-700 text-white rounded-lg font-semibold shadow-xs transition-colors"
+                  disabled={isSaving}
+                  className="px-4 py-2 bg-teal-800 hover:bg-teal-700 text-white rounded-lg font-semibold shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
-                  Simpan Agenda
+                  {isSaving ? 'Menyimpan...' : 'Simpan Agenda'}
                 </button>
               </div>
             </form>

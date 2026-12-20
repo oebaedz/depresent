@@ -42,9 +42,14 @@ export function getRomanMonth(monthIndex: number): string {
 export function getDefaultLetterNumber(dateString?: string): string {
   let dateObj = new Date();
   if (dateString) {
-    const parsed = new Date(dateString);
-    if (!isNaN(parsed.getTime())) {
-      dateObj = parsed;
+    const ymdMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateString.trim());
+    if (ymdMatch) {
+      dateObj = new Date(Number(ymdMatch[1]), Number(ymdMatch[2]) - 1, Number(ymdMatch[3]));
+    } else {
+      const parsed = new Date(dateString);
+      if (!isNaN(parsed.getTime())) {
+        dateObj = parsed;
+      }
     }
   }
   const romanMonth = getRomanMonth(dateObj.getMonth());
@@ -175,6 +180,11 @@ function getCachedLetterDraftsMap(): Record<string, InvitationLetterDraft> {
     // ignore
   }
   return {};
+}
+
+export function hasCachedInvitationLetterDraft(meetingId: string): boolean {
+  const map = getCachedLetterDraftsMap();
+  return Boolean(map[meetingId]);
 }
 
 export function buildDefaultDraftForMeeting(
