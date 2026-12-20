@@ -86,8 +86,8 @@ export async function captureElementAsPng(element: HTMLElement): Promise<Exporte
   const restoreImages = await inlineExternalImages(element);
 
   try {
-    const width = element.scrollWidth || element.offsetWidth || 720;
-    const height = element.scrollHeight || element.offsetHeight;
+    const width = Math.max(element.offsetWidth, element.scrollWidth) || 720;
+    const height = Math.max(element.offsetHeight, element.scrollHeight);
 
     const baseOptions = {
       pixelRatio: 2,
@@ -144,8 +144,8 @@ export async function captureElementAsJpeg(
   const restoreImages = await inlineExternalImages(element);
 
   try {
-    const width = element.scrollWidth || element.offsetWidth || 720;
-    const height = element.scrollHeight || element.offsetHeight;
+    const width = Math.max(element.offsetWidth, element.scrollWidth) || 720;
+    const height = Math.max(element.offsetHeight, element.scrollHeight);
 
     const baseOptions = {
       pixelRatio: options?.pixelRatio ?? 1.75,

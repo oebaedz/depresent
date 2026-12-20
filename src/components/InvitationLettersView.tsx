@@ -1289,23 +1289,23 @@ export const InvitationLettersView: React.FC<InvitationLettersViewProps> = ({
                   {/* ISI SURAT (BOOK ANTIQUA: NOMOR SURAT - TTD & FOOTER) */}
                   <div className="flex-1 flex flex-col" style={{ fontFamily: LETTER_BODY_FONT }}>
                   {/* HEADER META 2 KOLOM: NOMOR/LAMPIRAN/PERIHAL & TANGGAL/KEPADA YTH */}
-                  <div className="grid grid-cols-[1fr_255px] gap-6 text-[13.5px] leading-[1.45] mb-5">
+                  <div className="grid grid-cols-[minmax(0,1fr)_240px] gap-4 text-[13.5px] leading-[1.45] mb-5">
                   {/* Left Metadata Table */}
-                  <div className="self-start">
-                    <table className="border-collapse text-[13.5px]">
+                  <div className="self-start min-w-0">
+                    <table className="w-full border-collapse text-[13.5px]">
                       <tbody>
                         <tr>
-                          <td className="w-[82px] align-top py-0.5">Nomor</td>
+                          <td className="w-[82px] align-top py-0.5 whitespace-nowrap">Nomor</td>
                           <td className="w-[14px] align-top py-0.5">:</td>
-                          <td className="align-top py-0.5 font-normal">{draft.letter_number}</td>
+                          <td className="align-top py-0.5 font-normal whitespace-nowrap">{draft.letter_number}</td>
                         </tr>
                         <tr>
-                          <td className="align-top py-0.5">Lampiran</td>
+                          <td className="align-top py-0.5 whitespace-nowrap">Lampiran</td>
                           <td className="align-top py-0.5">:</td>
-                          <td className="align-top py-0.5">{draft.attachment_text || '-----0-----'}</td>
+                          <td className="align-top py-0.5 whitespace-nowrap">{draft.attachment_text || '-----0-----'}</td>
                         </tr>
                         <tr>
-                          <td className="align-top py-0.5">Perihal</td>
+                          <td className="align-top py-0.5 whitespace-nowrap">Perihal</td>
                           <td className="align-top py-0.5">:</td>
                           <td className="align-top py-0.5 font-bold underline tracking-wide">
                             {draft.subject_text || 'UNDANGAN'}
@@ -1448,7 +1448,7 @@ export const InvitationLettersView: React.FC<InvitationLettersViewProps> = ({
                 >
                   {/* Header Lampiran */}
                   <div className="border-b-2 border-black pb-2 mb-4 flex items-start justify-between gap-4 text-[12px]">
-                    <div>
+                    <div className="min-w-0">
                       <div className="font-bold uppercase tracking-wide text-[13px]">
                         Lampiran Surat Undangan
                       </div>
@@ -1456,22 +1456,22 @@ export const InvitationLettersView: React.FC<InvitationLettersViewProps> = ({
                         {schoolProfile.school_name || 'SMP Muhammadiyah 1 Gombong'}
                       </div>
                     </div>
-                    <table className="text-[11.5px] border-collapse">
+                    <table className="text-[11.5px] border-collapse shrink-0 max-w-[60%]">
                       <tbody>
                         <tr>
-                          <td className="pr-2">Nomor</td>
-                          <td className="pr-1">:</td>
-                          <td className="font-bold">{draft.letter_number}</td>
+                          <td className="pr-2 whitespace-nowrap align-top">Nomor</td>
+                          <td className="pr-1 align-top">:</td>
+                          <td className="font-bold whitespace-nowrap align-top">{draft.letter_number}</td>
                         </tr>
                         <tr>
-                          <td className="pr-2">Tanggal</td>
-                          <td className="pr-1">:</td>
-                          <td>{dispatchDateLong}</td>
+                          <td className="pr-2 whitespace-nowrap align-top">Tanggal</td>
+                          <td className="pr-1 align-top">:</td>
+                          <td className="whitespace-nowrap align-top">{dispatchDateLong}</td>
                         </tr>
                         <tr>
-                          <td className="pr-2">Agenda</td>
-                          <td className="pr-1">:</td>
-                          <td className="font-bold">{currentMeeting.title}</td>
+                          <td className="pr-2 whitespace-nowrap align-top">Agenda</td>
+                          <td className="pr-1 align-top">:</td>
+                          <td className="font-bold align-top">{currentMeeting.title}</td>
                         </tr>
                       </tbody>
                     </table>
@@ -1603,22 +1603,22 @@ export const InvitationLettersView: React.FC<InvitationLettersViewProps> = ({
           {/* ISI SURAT CETAK (BOOK ANTIQUA: NOMOR SURAT - TTD & FOOTER) */}
           <div className="flex-1 flex flex-col" style={{ fontFamily: LETTER_BODY_FONT }}>
           {/* META 2 KOLOM CETAK */}
-          <div className="grid grid-cols-[1fr_240px] gap-6 text-[13px] leading-[1.45] mb-5">
-            <div>
-              <table className="border-collapse text-[13px]">
+          <div className="grid grid-cols-[minmax(0,1fr)_235px] gap-4 text-[13px] leading-[1.45] mb-5">
+            <div className="min-w-0">
+              <table className="w-full border-collapse text-[13px]">
                 <tbody>
                   <tr>
-                    <td className="w-[80px] align-top py-0.5">Nomor</td>
+                    <td className="w-[80px] align-top py-0.5 whitespace-nowrap">Nomor</td>
                     <td className="w-[14px] align-top py-0.5">:</td>
-                    <td className="align-top py-0.5">{draft.letter_number}</td>
+                    <td className="align-top py-0.5 whitespace-nowrap">{draft.letter_number}</td>
                   </tr>
                   <tr>
-                    <td className="align-top py-0.5">Lampiran</td>
+                    <td className="align-top py-0.5 whitespace-nowrap">Lampiran</td>
                     <td className="align-top py-0.5">:</td>
-                    <td className="align-top py-0.5">{draft.attachment_text || '-----0-----'}</td>
+                    <td className="align-top py-0.5 whitespace-nowrap">{draft.attachment_text || '-----0-----'}</td>
                   </tr>
                   <tr>
-                    <td className="align-top py-0.5">Perihal</td>
+                    <td className="align-top py-0.5 whitespace-nowrap">Perihal</td>
                     <td className="align-top py-0.5">:</td>
                     <td className="align-top py-0.5 font-bold underline tracking-wide">
                       {draft.subject_text || 'UNDANGAN'}
@@ -1735,26 +1735,26 @@ export const InvitationLettersView: React.FC<InvitationLettersViewProps> = ({
             style={{ fontFamily: LETTER_BODY_FONT }}
           >
             <div className="border-b-2 border-black pb-2 mb-4 flex items-start justify-between gap-4 text-[11.5px]">
-              <div>
+              <div className="min-w-0">
                 <div className="font-bold uppercase text-[12.5px]">Lampiran Surat Undangan</div>
                 <div>{schoolProfile.school_name || 'SMP Muhammadiyah 1 Gombong'}</div>
               </div>
-              <table className="text-[11px] border-collapse">
+              <table className="text-[11px] border-collapse shrink-0 max-w-[60%]">
                 <tbody>
                   <tr>
-                    <td className="pr-2">Nomor</td>
-                    <td className="pr-1">:</td>
-                    <td className="font-bold">{draft.letter_number}</td>
+                    <td className="pr-2 whitespace-nowrap align-top">Nomor</td>
+                    <td className="pr-1 align-top">:</td>
+                    <td className="font-bold whitespace-nowrap align-top">{draft.letter_number}</td>
                   </tr>
                   <tr>
-                    <td className="pr-2">Tanggal</td>
-                    <td className="pr-1">:</td>
-                    <td>{dispatchDateLong}</td>
+                    <td className="pr-2 whitespace-nowrap align-top">Tanggal</td>
+                    <td className="pr-1 align-top">:</td>
+                    <td className="whitespace-nowrap align-top">{dispatchDateLong}</td>
                   </tr>
                   <tr>
-                    <td className="pr-2">Agenda</td>
-                    <td className="pr-1">:</td>
-                    <td className="font-bold">{currentMeeting.title}</td>
+                    <td className="pr-2 whitespace-nowrap align-top">Agenda</td>
+                    <td className="pr-1 align-top">:</td>
+                    <td className="font-bold align-top">{currentMeeting.title}</td>
                   </tr>
                 </tbody>
               </table>
